@@ -183,6 +183,10 @@ strong {
   backdrop-filter: blur(4px);
 }
 
+.site-header .container {
+  max-width: 1320px;
+}
+
 .header-inner {
   display: flex;
   align-items: center;
@@ -1998,6 +2002,186 @@ body.focus-mode .container {
     flex-direction: column;
     align-items: flex-start;
   }
+  .ext-courses-grid,
+  .feed-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   AUTH / CLOUD DB MODAL, COURSES TRACKS, TASK OF THE DAY & LIVE FEED
+   ========================================================================== */
+.auth-trigger-btn {
+  background: var(--surface);
+  color: var(--heading);
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  padding: 0.35rem 0.65rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.auth-trigger-btn:hover,
+.auth-trigger-btn.is-authed {
+  background: var(--invert-bg);
+  color: var(--invert-text);
+  border-color: var(--invert-bg);
+  font-weight: 700;
+}
+
+.auth-modal-box {
+  max-width: 600px;
+}
+
+.auth-modal-body {
+  padding: 1.15rem 1.25rem;
+  overflow-y: auto;
+}
+
+.auth-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.auth-providers .btn {
+  justify-content: flex-start;
+  padding: 0.65rem 1rem;
+}
+
+.auth-divider {
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin: 1rem 0 0.7rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.7rem;
+}
+
+.auth-sec-foot {
+  margin-top: 1.1rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.totd-card {
+  background: var(--surface);
+  border: 1px solid var(--heading);
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.placement-box {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.ext-courses-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.85rem;
+  margin-bottom: 1.5rem;
+}
+
+.ext-course-card {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.ext-course-card h4 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.ext-course-card p {
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.course-modules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.course-module-card {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  padding: 1rem 1.15rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.9rem;
+  align-items: start;
+}
+
+.course-module-card.is-done {
+  border-left: 3px solid var(--heading);
+}
+
+.course-module-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.feed-panel {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  padding: 1.25rem;
+  margin-top: 2rem;
+}
+
+.feed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.feed-card {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.feed-card.is-solved {
+  border-left: 3px solid var(--heading);
+}
+
+.feed-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.feed-card-title {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--heading);
 }
 
 /* ==========================================================================

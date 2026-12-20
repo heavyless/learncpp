@@ -5,8 +5,11 @@
   const BOOKMARKS_KEY = 'cpt.bookmarks.v1';
   const USER_NOTES_KEY = 'cpt.userNotes.v1';
   const ROADMAP_KEY = 'cpt.roadmap.v1';
+  const COURSES_KEY = 'cpt.coursesDone.v1';
+  const EXT_SOLVED_KEY = 'cpt.extSolved.v1';
   const ACTIVITY_KEY = 'cpt.activity.v1';
   const QUIZ_BEST_KEY = 'cpt.quizBest.v1';
+  const CARDS_KEY = 'cpt.cards.v1';
 
   const DATA = window.CP_DATA;
 
@@ -24,6 +27,8 @@
   const noteFilterState = { search: '', topic: 'Все' };
   const templateFilterState = { search: '', lang: 'all' };
   const langsViewState = { activeLang: 'cpp', leftLang: 'cpp', rightLang: 'python' };
+  const coursesViewState = { activeTrack: 'newbie' };
+  const liveFeedState = { source: 'ALL', ratingMin: 800, ratingMax: 2600, cfCache: null, items: [] };
 
   const appEl = document.getElementById('app');
   const mainNav = document.getElementById('mainNav');
@@ -55,7 +60,43 @@
   let bookmarkSet = new Set(Array.isArray(loadJson(BOOKMARKS_KEY, [])) ? loadJson(BOOKMARKS_KEY, []) : []);
   let userNotesMap = loadJson(USER_NOTES_KEY, {}) || {};
   let roadmapSet = new Set(Array.isArray(loadJson(ROADMAP_KEY, [])) ? loadJson(ROADMAP_KEY, []) : []);
+  let coursesDoneSet = new Set(Array.isArray(loadJson(COURSES_KEY, [])) ? loadJson(COURSES_KEY, []) : []);
+  let externalSolvedSet = new Set(Array.isArray(loadJson(EXT_SOLVED_KEY, [])) ? loadJson(EXT_SOLVED_KEY, []) : []);
   let activityMap = loadJson(ACTIVITY_KEY, {}) || {};
+
+  function triggerCloudSync() {
+    if (window.CP_AUTH && typeof window.CP_AUTH.scheduleSync === 'function') {
+      window.CP_AUTH.scheduleSync();
+    }
+  }
+
+  function getProgressSnapshot() {
+    return {
+      solved: Array.from(solvedSet),
+      bookmarks: Array.from(bookmarkSet),
+      user_notes: userNotesMap,
+      roadmap: Array.from(roadmapSet),
+      courses_done: Array.from(coursesDoneSet),
+      external_solved: Array.from(externalSolvedSet),
+      activity: activityMap,
+      cards_known: Array.isArray(loadJson(CARDS_KEY, [])) ? loadJson(CARDS_KEY, []) : [],
+      quiz_best: Number(localStorage.getItem(QUIZ_BEST_KEY)) || 0
+    };
+  }
+
+  function applyProgressSnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return;
+    if (Array.isArray(snap.solved)) { solvedSet = new Set(snap.solved); saveJson(STORAGE_KEY, Array.from(solvedSet)); }
+    if (Array.isArray(snap.bookmarks)) { bookmarkSet = new Set(snap.bookmarks); saveJson(BOOKMARKS_KEY, Array.from(bookmarkSet)); }
+    if (snap.user_notes && typeof snap.user_notes === 'object') { userNotesMap = snap.user_notes; saveJson(USER_NOTES_KEY, userNotesMap); }
+    if (Array.isArray(snap.roadmap)) { roadmapSet = new Set(snap.roadmap); saveJson(ROADMAP_KEY, Array.from(roadmapSet)); }
+    if (Array.isArray(snap.courses_done)) { coursesDoneSet = new Set(snap.courses_done); saveJson(COURSES_KEY, Array.from(coursesDoneSet)); }
+    if (Array.isArray(snap.external_solved)) { externalSolvedSet = new Set(snap.external_solved); saveJson(EXT_SOLVED_KEY, Array.from(externalSolvedSet)); }
+    if (snap.activity && typeof snap.activity === 'object') { activityMap = snap.activity; saveJson(ACTIVITY_KEY, activityMap); }
+    if (Array.isArray(snap.cards_known)) { saveJson(CARDS_KEY, snap.cards_known); }
+    if (typeof snap.quiz_best === 'number') { try { localStorage.setItem(QUIZ_BEST_KEY, String(snap.quiz_best)); } catch (_) {} }
+    router();
+  }
 
   const isSolved = (id) => solvedSet.has(id);
   const isBookmarked = (id) => bookmarkSet.has(id);
@@ -93,12 +134,14 @@
     saveJson(STORAGE_KEY, Array.from(solvedSet));
     if (checked && !was) recordActivity(1);
     else if (!checked && was) recordActivity(-1);
+    triggerCloudSync();
   }
 
   function toggleBookmark(id) {
     if (bookmarkSet.has(id)) bookmarkSet.delete(id);
     else bookmarkSet.add(id);
     saveJson(BOOKMARKS_KEY, Array.from(bookmarkSet));
+    triggerCloudSync();
     return bookmarkSet.has(id);
   }
 
@@ -106,13 +149,32 @@
     if (text.trim()) userNotesMap[id] = text;
     else delete userNotesMap[id];
     saveJson(USER_NOTES_KEY, userNotesMap);
+    triggerCloudSync();
   }
 
   function toggleRoadmapTopic(key) {
     if (roadmapSet.has(key)) roadmapSet.delete(key);
     else roadmapSet.add(key);
     saveJson(ROADMAP_KEY, Array.from(roadmapSet));
+    triggerCloudSync();
     return roadmapSet.has(key);
+  }
+
+  function toggleCourseModule(key, checked) {
+    if (checked) coursesDoneSet.add(key);
+    else coursesDoneSet.delete(key);
+    saveJson(COURSES_KEY, Array.from(coursesDoneSet));
+    triggerCloudSync();
+  }
+
+  function toggleExternalSolved(id, checked) {
+    const was = externalSolvedSet.has(id);
+    if (checked) externalSolvedSet.add(id);
+    else externalSolvedSet.delete(id);
+    saveJson(EXT_SOLVED_KEY, Array.from(externalSolvedSet));
+    if (checked && !was) recordActivity(1);
+    else if (!checked && was) recordActivity(-1);
+    triggerCloudSync();
   }
 
   function exportProgress() {
@@ -123,7 +185,10 @@
       bookmarks: Array.from(bookmarkSet),
       userNotes: userNotesMap,
       roadmap: Array.from(roadmapSet),
+      courses_done: Array.from(coursesDoneSet),
+      external_solved: Array.from(externalSolvedSet),
       activity: activityMap,
+      cards_known: Array.isArray(loadJson(CARDS_KEY, [])) ? loadJson(CARDS_KEY, []) : [],
       quizBest: Number(localStorage.getItem(QUIZ_BEST_KEY)) || 0
     };
     downloadFile('easycompcode-backup.json', JSON.stringify(payload, null, 2), 'application/json');
@@ -150,13 +215,25 @@
           roadmapSet = new Set(parsed.roadmap);
           saveJson(ROADMAP_KEY, Array.from(roadmapSet));
         }
+        if (Array.isArray(parsed.courses_done)) {
+          coursesDoneSet = new Set(parsed.courses_done);
+          saveJson(COURSES_KEY, Array.from(coursesDoneSet));
+        }
+        if (Array.isArray(parsed.external_solved)) {
+          externalSolvedSet = new Set(parsed.external_solved);
+          saveJson(EXT_SOLVED_KEY, Array.from(externalSolvedSet));
+        }
         if (parsed.activity && typeof parsed.activity === 'object') {
           activityMap = parsed.activity;
           saveJson(ACTIVITY_KEY, activityMap);
         }
+        if (Array.isArray(parsed.cards_known)) {
+          saveJson(CARDS_KEY, parsed.cards_known);
+        }
         if (typeof parsed.quizBest === 'number') {
           try { localStorage.setItem(QUIZ_BEST_KEY, String(parsed.quizBest)); } catch (_) {}
         }
+        triggerCloudSync();
         if (onDone) onDone(true);
       } catch (_) {
         if (onDone) onDone(false);
@@ -328,6 +405,16 @@
 
   function buildCmdIndex() {
     const items = [];
+    (DATA.courses || []).forEach((tr) => items.push({
+      kind: 'КУРС',
+      title: `${tr.level} · ${tr.title}`,
+      sub: `${tr.target} · ${tr.duration}`,
+      search: `${tr.level} ${tr.title} ${tr.target} ${tr.summary} курс трек`.toLowerCase(),
+      action: () => {
+        coursesViewState.activeTrack = tr.id;
+        window.location.hash = '#/courses';
+      }
+    }));
     DATA.problems.forEach((p) => items.push({
       kind: 'ЗАДАЧА',
       title: p.title,
@@ -499,7 +586,7 @@
     if (pendingG) {
       pendingG = false;
       clearTimeout(pendingGTimer);
-      const map = { h: '#/', p: '#/problems', n: '#/notes', l: '#/langs', r: '#/terms', a: '#/archives', m: '#/templates', t: '#/tools' };
+      const map = { h: '#/', c: '#/courses', p: '#/problems', n: '#/notes', l: '#/langs', r: '#/terms', a: '#/archives', m: '#/templates', t: '#/tools' };
       if (map[k]) {
         e.preventDefault();
         window.location.hash = map[k];
@@ -713,6 +800,27 @@
 
       ${buildRankAndBadgesHtml()}
 
+      ${(() => {
+        const d = new Date();
+        const seed = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+        const totd = DATA.problems[seed % DATA.problems.length];
+        if (!totd) return '';
+        const totdSolved = isSolved(totd.id);
+        return `
+          <section class="totd-card" aria-label="Задача дня">
+            <div>
+              <span class="section-kicker" style="margin-bottom:0.2rem;">DAILY CHALLENGE // ЗАДАЧА ДНЯ ${totdSolved ? '· [✓ РЕШЕНО]' : ''}</span>
+              <h3 style="margin:0 0 0.25rem 0;">${escapeHtml(totd.title)}</h3>
+              <span class="mono" style="font-size:0.78rem; color:var(--muted);">${escapeHtml(totd.olympiad)} · ${escapeHtml(totd.topic)} · ${escapeHtml(totd.difficulty)}</span>
+            </div>
+            <div class="search-row">
+              <a href="#/courses" class="btn btn-sm">Выбрать курс →</a>
+              <a href="#/problem/${encodeURIComponent(totd.id)}" class="btn btn-primary btn-sm">${totdSolved ? 'Открыть разбор →' : 'Решать сейчас →'}</a>
+            </div>
+          </section>
+        `;
+      })()}
+
       <section class="stats-strip" aria-label="Статистика платформы">
         <div class="stat-cell">
           <div class="stat-value">${solvedCount}/${totalProblems}</div>
@@ -912,6 +1020,8 @@
       </section>
 
       <section id="problemsListContainer" class="problems-list" aria-live="polite"></section>
+
+      <section id="liveTournamentFeed" class="feed-panel" aria-label="Живая ротация турнирных задач"></section>
     `;
 
     const searchInput = document.getElementById('problemSearchInput');
@@ -1081,6 +1191,319 @@
 
     updateProgressBox();
     updateProblemsList();
+    mountLiveTournamentFeed();
+  }
+
+  /* ========================================================================
+     Live Rotating Tournament Feed (Codeforces Public API + IOI / ICPC / CSES / AtCoder)
+     ======================================================================== */
+  function mountLiveTournamentFeed() {
+    const panel = document.getElementById('liveTournamentFeed');
+    if (!panel) return;
+
+    const pool = DATA.rotatingPool || [];
+
+    function sampleRandom(arr, k) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; --i) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy.slice(0, k);
+    }
+
+    function diffFromRating(r) {
+      if (!r || r < 1400) return 'Easy';
+      if (r < 1900) return 'Medium';
+      return 'Hard';
+    }
+
+    function renderFeedItems(statusNote = '') {
+      const src = liveFeedState.source;
+      panel.innerHTML = `
+        <div class="section-head" style="margin-bottom:0.8rem;">
+          <div>
+            <span class="section-kicker">LIVE ROTATION // СВЕЖИЕ ТУРНИРНЫЕ ЗАДАЧИ (IOI · ICPC · CODEFORCES · CSES · ATCODER)</span>
+            <h2 style="margin:0;">Ротация задач из внешних архивов</h2>
+          </div>
+          <div class="search-row">
+            <select id="feedRatingSel" class="tool-input" style="width:auto;">
+              <option value="800-1200" ${liveFeedState.ratingMin === 800 && liveFeedState.ratingMax === 1200 ? 'selected' : ''}>CF 800–1200 (Новичок)</option>
+              <option value="1200-1600" ${liveFeedState.ratingMin === 1200 && liveFeedState.ratingMax === 1600 ? 'selected' : ''}>CF 1200–1600 (Базовый)</option>
+              <option value="1600-2000" ${liveFeedState.ratingMin === 1600 && liveFeedState.ratingMax === 2000 ? 'selected' : ''}>CF 1600–2000 (Продвин.)</option>
+              <option value="2000-2600" ${liveFeedState.ratingMin === 2000 && liveFeedState.ratingMax === 2600 ? 'selected' : ''}>CF 2000–2600 (Турнирный)</option>
+              <option value="800-2600" ${liveFeedState.ratingMin === 800 && liveFeedState.ratingMax === 2600 ? 'selected' : ''}>Все уровни (800–2600)</option>
+            </select>
+            <button type="button" id="feedShuffleBtn" class="btn btn-primary btn-sm">[ ↻ НОВАЯ ПОДБОРКА ]</button>
+          </div>
+        </div>
+
+        <div class="filter-group" id="feedSourceGroup" style="margin-bottom:0.5rem;">
+          <span class="filter-label">Источник:</span>
+          ${['ALL', 'Codeforces', 'IOI', 'ICPC', 'CSES', 'AtCoder'].map((s) => `
+            <button type="button" class="chip ${src === s ? 'active' : ''}" data-src="${s}">${s === 'ALL' ? 'Все' : s}</button>
+          `).join('')}
+        </div>
+
+        ${statusNote ? `<div class="mono" style="font-size:0.78rem; color:var(--muted); margin-bottom:0.5rem;">${escapeHtml(statusNote)}</div>` : ''}
+
+        <div class="feed-grid">
+          ${liveFeedState.items.map((it) => {
+            const solved = externalSolvedSet.has(it.id);
+            return `
+              <article class="feed-card ${solved ? 'is-solved' : ''}">
+                <div>
+                  <div class="feed-card-head">
+                    <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+                      <span class="meta-pill">${escapeHtml(it.source)}</span>
+                      <span class="${difficultyBadgeClass(it.difficulty)}">${escapeHtml(it.difficulty)}</span>
+                    </div>
+                    <label class="checkbox-label" title="Отметить решённой">
+                      <input type="checkbox" class="custom-checkbox js-ext-check" data-id="${escapeHtml(it.id)}" ${solved ? 'checked' : ''}>
+                    </label>
+                  </div>
+                  <div class="feed-card-title" style="margin-top:0.5rem;">${escapeHtml(it.title)}</div>
+                  <div class="mono" style="font-size:0.75rem; color:var(--muted); margin-top:0.2rem;">${escapeHtml(it.topic)}</div>
+                </div>
+                <div style="display:flex; justify-content:flex-end;">
+                  <a href="${escapeHtml(it.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Открыть задачу ↗</a>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      panel.querySelector('#feedRatingSel').addEventListener('change', (e) => {
+        const [mn, mx] = e.target.value.split('-').map(Number);
+        liveFeedState.ratingMin = mn;
+        liveFeedState.ratingMax = mx;
+        refreshFeed(false);
+      });
+
+      panel.querySelector('#feedShuffleBtn').addEventListener('click', () => refreshFeed(true));
+
+      panel.querySelector('#feedSourceGroup').addEventListener('click', (e) => {
+        const b = e.target.closest('.chip');
+        if (!b) return;
+        liveFeedState.source = b.dataset.src;
+        refreshFeed(false);
+      });
+
+      panel.querySelectorAll('.js-ext-check').forEach((cb) => {
+        cb.addEventListener('change', (e) => {
+          toggleExternalSolved(e.target.dataset.id, e.target.checked);
+          const card = e.target.closest('.feed-card');
+          if (card) card.classList.toggle('is-solved', e.target.checked);
+        });
+      });
+    }
+
+    async function refreshFeed(forceNetwork) {
+      let note = '';
+      let cfPicked = [];
+
+      if (liveFeedState.source === 'ALL' || liveFeedState.source === 'Codeforces') {
+        try {
+          if (!liveFeedState.cfCache || forceNetwork && liveFeedState.cfCache.length === 0) {
+            renderFeedItems('[ Загрузка свежих задач с Codeforces Public API... ]');
+            const resp = await fetch('https://codeforces.com/api/problemset.problems');
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const json = await resp.json();
+            if (json.status === 'OK' && json.result && Array.isArray(json.result.problems)) {
+              liveFeedState.cfCache = json.result.problems
+                .filter((p) => p.contestId && p.index && p.rating && p.name);
+            }
+          }
+          if (liveFeedState.cfCache && liveFeedState.cfCache.length) {
+            const matching = liveFeedState.cfCache.filter((p) => p.rating >= liveFeedState.ratingMin && p.rating <= liveFeedState.ratingMax);
+            const count = liveFeedState.source === 'Codeforces' ? 8 : 4;
+            cfPicked = sampleRandom(matching, count).map((p) => ({
+              id: `cf-${p.contestId}${p.index}`,
+              source: 'Codeforces',
+              title: `${p.contestId}${p.index} — ${p.name}`,
+              difficulty: diffFromRating(p.rating),
+              topic: `Rating ${p.rating} · ${(p.tags || []).slice(0, 3).join(', ') || 'mixed'}`,
+              url: `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`
+            }));
+            note = `[ LIVE API ] Загружено из Codeforces (${liveFeedState.cfCache.length} задач в пуле) + IOI/ICPC/CSES/AtCoder.`;
+          }
+        } catch (err) {
+          note = `[ Офлайн-пул ] Codeforces API временно недоступен (${err.message}); показаны IOI / ICPC / CSES / AtCoder.`;
+        }
+      }
+
+      let localPicked = [];
+      if (liveFeedState.source === 'ALL') {
+        localPicked = sampleRandom(pool, 4);
+      } else if (liveFeedState.source !== 'Codeforces') {
+        localPicked = sampleRandom(pool.filter((x) => x.source === liveFeedState.source), 8);
+      }
+
+      liveFeedState.items = [...cfPicked, ...localPicked];
+      renderFeedItems(note);
+    }
+
+    if (!liveFeedState.items.length) refreshFeed(false);
+    else renderFeedItems();
+  }
+
+  /* ========================================================================
+     Courses & Skill Tracks (~/courses)
+     ======================================================================== */
+  function renderCourses() {
+    document.title = 'Курсы и треки обучения — easycompcode.com';
+    setActiveNav('courses');
+
+    const tracks = DATA.courses || [];
+    const quiz = DATA.placementQuiz || [];
+    let qIdx = 0;
+
+    appEl.innerHTML = `
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">CURRICULUM // КУРСЫ И ТРЕКИ (ОТ НУЛЯ ДО IOI / ICPC)</span>
+          <h1>Курсы по уровням подготовки</h1>
+        </div>
+      </div>
+
+      <section class="placement-box" id="placementBox" aria-label="Тест определения уровня"></section>
+
+      <div class="tools-tabs" id="courseTrackTabs">
+        ${tracks.map((tr) => {
+          const done = tr.modules.filter((m) => coursesDoneSet.has(`${tr.id}:${m.id}`)).length;
+          return `<button type="button" class="chip ${coursesViewState.activeTrack === tr.id ? 'active' : ''}" data-track="${escapeHtml(tr.id)}">${escapeHtml(tr.level)} · ${escapeHtml(tr.title.split(':')[0])} (${done}/${tr.modules.length})</button>`;
+        }).join('')}
+      </div>
+
+      <section id="courseStage"></section>
+    `;
+
+    function drawPlacement() {
+      const box = document.getElementById('placementBox');
+      if (!box || !quiz.length) return;
+      const item = quiz[qIdx];
+      box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+          <div>
+            <span class="section-kicker" style="margin-bottom:0.15rem;">PLACEMENT TEST // ПОДБЕРЁМ КУРС ПОД ВАШ УРОВЕНЬ (${qIdx + 1}/${quiz.length})</span>
+            <strong style="color:var(--heading);">${escapeHtml(item.q)}</strong>
+          </div>
+          <div class="search-row">
+            <button type="button" id="pqYesBtn" class="btn btn-primary btn-sm">[ ДА ]</button>
+            <button type="button" id="pqNoBtn" class="btn btn-sm">[ НЕТ ]</button>
+            ${qIdx > 0 ? '<button type="button" id="pqResetBtn" class="btn btn-sm">[ ↺ ]</button>' : ''}
+          </div>
+        </div>
+      `;
+      box.querySelector('#pqYesBtn').addEventListener('click', () => {
+        if (item.yesTrack) {
+          coursesViewState.activeTrack = item.yesTrack;
+          renderTrack(item.yesTrack);
+          box.innerHTML = `<div class="mono" style="color:var(--heading);">[ РЕКОМЕНДАЦИЯ ]: Вам открыт <strong>${escapeHtml((tracks.find((t) => t.id === item.yesTrack) || {}).title || '')}</strong>. <button type="button" class="btn btn-sm" id="pqRestart" style="margin-left:0.6rem;">Пройти тест заново</button></div>`;
+          box.querySelector('#pqRestart').addEventListener('click', () => { qIdx = 0; drawPlacement(); });
+        } else {
+          qIdx = item.yesNext;
+          drawPlacement();
+        }
+      });
+      box.querySelector('#pqNoBtn').addEventListener('click', () => {
+        coursesViewState.activeTrack = item.noTrack;
+        renderTrack(item.noTrack);
+        box.innerHTML = `<div class="mono" style="color:var(--heading);">[ РЕКОМЕНДАЦИЯ ]: Начните с <strong>${escapeHtml((tracks.find((t) => t.id === item.noTrack) || {}).title || '')}</strong>. <button type="button" class="btn btn-sm" id="pqRestart" style="margin-left:0.6rem;">Пройти тест заново</button></div>`;
+        box.querySelector('#pqRestart').addEventListener('click', () => { qIdx = 0; drawPlacement(); });
+      });
+      const rst = box.querySelector('#pqResetBtn');
+      if (rst) rst.addEventListener('click', () => { qIdx = 0; drawPlacement(); });
+    }
+
+    function renderTrack(trackId) {
+      coursesViewState.activeTrack = trackId;
+      appEl.querySelectorAll('#courseTrackTabs .chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.track === trackId);
+      });
+      const tr = tracks.find((t) => t.id === trackId) || tracks[0];
+      if (!tr) return;
+
+      const doneCount = tr.modules.filter((m) => coursesDoneSet.has(`${tr.id}:${m.id}`)).length;
+      const pct = tr.modules.length ? Math.round((doneCount / tr.modules.length) * 100) : 0;
+      const stage = document.getElementById('courseStage');
+
+      stage.innerHTML = `
+        <article class="card" style="margin-bottom:1.25rem;">
+          <div class="problem-meta-row" style="margin-top:0;">
+            <span class="badge badge-hard">${escapeHtml(tr.level)}</span>
+            <span class="meta-pill">${escapeHtml(tr.target)}</span>
+            <span class="meta-pill">Длительность: ${escapeHtml(tr.duration)}</span>
+          </div>
+          <h2 style="margin-top:0.35rem;">${escapeHtml(tr.title)}</h2>
+          <p>${escapeHtml(tr.summary)}</p>
+
+          <div class="progress-header">
+            <span>ПРОГРЕСС ТРЕКА: ${doneCount} / ${tr.modules.length} МОДУЛЕЙ</span>
+            <span>${pct}%</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </article>
+
+        <h2 style="font-size:1.05rem; text-transform:uppercase;">Рекомендуемые бесплатные курсы из интернета</h2>
+        <div class="ext-courses-grid">
+          ${tr.externalCourses.map((c) => `
+            <article class="ext-course-card">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                  <span class="tag">${escapeHtml(c.lang)}</span>
+                  <span class="verified-badge">[ VERIFIED ]</span>
+                </div>
+                <h4>${escapeHtml(c.name)}</h4>
+                <p>${escapeHtml(c.desc)}</p>
+              </div>
+              <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm" style="align-self:flex-start;">Перейти к курсу ↗</a>
+            </article>
+          `).join('')}
+        </div>
+
+        <h2 style="font-size:1.05rem; text-transform:uppercase;">Программа обучения по шагам (отмечайте пройденное)</h2>
+        <div class="course-modules-list">
+          ${tr.modules.map((m, idx) => {
+            const key = `${tr.id}:${m.id}`;
+            const done = coursesDoneSet.has(key);
+            const note = m.noteId ? DATA.notes.find((n) => n.id === m.noteId) : null;
+            const probs = (m.problemIds || []).map((pid) => DATA.problems.find((p) => p.id === pid)).filter(Boolean);
+            return `
+              <article class="course-module-card ${done ? 'is-done' : ''}">
+                <label class="checkbox-label" title="Отметить модуль пройденным">
+                  <input type="checkbox" class="custom-checkbox js-mod-check" data-key="${escapeHtml(key)}" ${done ? 'checked' : ''}>
+                </label>
+                <div>
+                  <h3 style="margin:0 0 0.25rem 0;">${String(idx + 1).padStart(2, '0')}. ${escapeHtml(m.title)}</h3>
+                  <p style="margin:0; font-size:0.9rem;">${escapeHtml(m.desc)}</p>
+                  <div class="course-module-links">
+                    ${note ? `<a href="#/note/${encodeURIComponent(note.id)}" class="btn btn-sm">[ КОНСПЕКТ: ${escapeHtml(note.title)} ]</a>` : ''}
+                    ${probs.map((p) => `<a href="#/problem/${encodeURIComponent(p.id)}" class="btn btn-sm">${isSolved(p.id) ? '[✓] ' : ''}${escapeHtml(p.title)}</a>`).join('')}
+                    ${m.extUrl ? `<a href="${escapeHtml(m.extUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">${escapeHtml(m.extLabel || 'Практика')} ↗</a>` : ''}
+                  </div>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      stage.querySelectorAll('.js-mod-check').forEach((cb) => {
+        cb.addEventListener('change', (e) => {
+          toggleCourseModule(e.target.dataset.key, e.target.checked);
+          renderTrack(trackId);
+        });
+      });
+    }
+
+    appEl.querySelectorAll('#courseTrackTabs .chip').forEach((btn) => {
+      btn.addEventListener('click', () => renderTrack(btn.dataset.track));
+    });
+
+    drawPlacement();
+    renderTrack(coursesViewState.activeTrack);
   }
 
   function renderProblemDetail(id) {
@@ -2003,6 +2426,8 @@
 
     if (parts.length === 0) {
       renderHome();
+    } else if (parts[0] === 'courses' && parts.length === 1) {
+      renderCourses();
     } else if (parts[0] === 'problems' && parts.length === 1) {
       renderProblems();
     } else if (parts[0] === 'problem' && parts[1]) {
@@ -2031,5 +2456,11 @@
   }
 
   window.addEventListener('hashchange', router);
+  if (window.CP_AUTH) {
+    window.CP_AUTH.init({
+      getSnapshot: getProgressSnapshot,
+      applySnapshot: applyProgressSnapshot
+    });
+  }
   router();
 })();
