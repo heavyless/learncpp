@@ -567,6 +567,11 @@
   let pendingGTimer = null;
 
   window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      window.location.hash = '#/dev';
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       if (cmdOverlay && !cmdOverlay.hidden) closeCmdPalette();
@@ -2446,9 +2451,18 @@
       renderTemplates();
     } else if (parts[0] === 'tools') {
       renderTools(parts[1] || null);
+    } else if (parts[0] === 'dev' && parts.length === 1) {
+      document.title = 'Dev Console — easycompcode.com';
+      setActiveNav('');
+      if (window.CP_DEV) window.CP_DEV.render(appEl);
     } else {
       renderNotFound();
     }
+
+    // Subtle soft entrance animation on view switch
+    appEl.classList.remove('view-enter');
+    void appEl.offsetWidth;
+    appEl.classList.add('view-enter');
 
     window.scrollTo(0, 0);
     enhance(appEl);

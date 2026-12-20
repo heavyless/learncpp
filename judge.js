@@ -53,7 +53,7 @@
     return code;
   }
 
-  async function runCode(lang, code, stdin = '') {
+  async function runCode(lang, code, stdin = '', customOptions = null) {
     const cfg = DEFAULT_COMPILERS[lang] || DEFAULT_COMPILERS.cpp;
     const compMap = await ensureCompilers();
     const compilerName = compMap[lang] || cfg.compiler;
@@ -64,8 +64,9 @@
       stdin: String(stdin || ''),
       save: false
     };
-    if (cfg.options) {
-      payload['compiler-option-raw'] = cfg.options;
+    const opts = customOptions !== null ? customOptions : cfg.options;
+    if (opts && String(opts).trim()) {
+      payload['compiler-option-raw'] = String(opts).trim().split(/\s+/).join('\n');
     }
 
     const resp = await fetch('https://wandbox.org/api/compile.json', {
