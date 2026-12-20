@@ -77,7 +77,7 @@
       const cfg = getConfig();
       btn.textContent = cfg.configured ? '[ ВОЙТИ ]' : '[ АККАУНТ ]';
       btn.classList.remove('is-authed');
-      btn.title = cfg.configured ? 'Войти через Google / GitHub / Discord' : 'Облачная БД и вход через Google / GitHub';
+      btn.title = cfg.configured ? 'Войти через GitHub или Email' : 'Облачная БД и вход через GitHub или Email';
     }
   }
 
@@ -347,9 +347,7 @@
               Войдите через OAuth (PKCE), чтобы автоматически сохранять решённые задачи, курсы, заметки, XP и активность в PostgreSQL.
             </p>
             <div class="auth-providers">
-              <button type="button" class="btn btn-primary js-oauth-btn" data-provider="google">[ G ] Войти через Google</button>
-              <button type="button" class="btn js-oauth-btn" data-provider="github">[ GH ] Войти через GitHub</button>
-              <button type="button" class="btn js-oauth-btn" data-provider="discord">[ DC ] Войти через Discord</button>
+              <button type="button" class="btn btn-primary js-oauth-btn" data-provider="github">[ GH ] Войти через GitHub</button>
             </div>
             <div class="auth-divider mono">ИЛИ ВХОД БЕЗ ПАРОЛЯ ПО EMAIL</div>
             <div class="search-row">
@@ -362,13 +360,13 @@
               <strong>[ LOCAL MODE ]</strong> Сейчас весь прогресс надёжно сохраняется в <code>localStorage</code> браузера.
             </div>
             <p style="font-size:0.88rem;">
-              Облачная база <strong>PostgreSQL + Google / GitHub / Discord OAuth</strong> полностью встроена и защищена
+              Облачная база <strong>PostgreSQL + GitHub OAuth / Email</strong> полностью встроена и защищена
               (<strong>PKCE + RLS + лимиты размера JSON + запрет анонимного доступа</strong>).
             </p>
             <ol style="font-size:0.85rem; margin-bottom:0.9rem;">
               <li>Создайте бесплатный проект на <code>supabase.com</code> (до 50 000 пользователей).</li>
               <li>В <strong>SQL Editor</strong> выполните готовый защищённый файл <code>supabase/schema.sql</code> из репозитория.</li>
-              <li>В <strong>Authentication → Providers</strong> включите <strong>Google</strong> / <strong>GitHub</strong> / <strong>Discord</strong>.</li>
+              <li>В <strong>Authentication → Providers</strong> включите <strong>GitHub</strong> (Email работает по умолчанию).</li>
               <li>Вставьте публичные <code>Project URL</code> и <code>anon key</code> ниже (или в <code>config.js</code>):</li>
             </ol>
             <div class="tool-field" style="margin-bottom:0.55rem;">

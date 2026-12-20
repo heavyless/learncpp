@@ -637,7 +637,7 @@
         </div>
         <pre id="secOut" class="judge-log">Ожидание ввода...</pre>
         <div class="complexity-line" style="margin-top:0.9rem; margin-bottom:0;">
-          <strong>Важно:</strong> клиентский пароль защищает от случайных посетителей, но на публичном GitHub Pages любой видит исходный код JS. Для настоящей серверной авторизации используйте встроенный вход Supabase OAuth (Google / GitHub) и политики RLS.
+          <strong>Важно:</strong> клиентский пароль защищает от случайных посетителей, но на публичном GitHub Pages любой видит исходный код JS. Для настоящей серверной авторизации используйте встроенный вход Supabase OAuth (GitHub / Email) и политики RLS.
         </div>
       </section>
     `;
