@@ -674,13 +674,10 @@
                 ${totalNotes} конспектов, ${totalTerms} терминов, ${totalArchives} проверенных ресурсов и 11 интерактивных лабораторий.
               </p>
             </div>
-            <svg class="hero-eye-emblem" viewBox="0 0 120 72" fill="none" role="img" aria-label="easycompcode.com Eye Code Emblem">
-              <path d="M4 14V4H14M106 4H116V14M116 58V68H106M14 68H4V58" stroke="#6E6E6E" stroke-width="2.5"/>
-              <path d="M8 36L32 12H88L112 36L88 60H32L8 36Z" fill="#0A0A0A" stroke="#FFFFFF" stroke-width="3.8"/>
-              <path d="M44 18H76L88 30V42L76 54H44L32 42V30L44 18Z" fill="#141414" stroke="#B3B3B3" stroke-width="2"/>
-              <line x1="15" y1="36" x2="28" y2="36" stroke="#FFFFFF" stroke-width="2"/>
-              <line x1="92" y1="36" x2="105" y2="36" stroke="#FFFFFF" stroke-width="2"/>
-              <path d="M49 28L40 36L49 44M64 25L56 47M71 28L80 36L71 44" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="square"/>
+            <svg class="hero-eye-emblem" viewBox="0 0 120 76" fill="none" role="img" aria-label="easycompcode.com </> Logo">
+              <path d="M36 22L16 38L36 54" stroke="#FFFFFF" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter"/>
+              <path d="M68 16L52 60" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="square"/>
+              <path d="M84 22L104 38L84 54" stroke="#FFFFFF" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter"/>
             </svg>
           </div>
 

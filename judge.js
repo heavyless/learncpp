@@ -374,9 +374,9 @@
   </div>
   <header class="nb-header">
     <div class="nb-brand">
-      <svg width="40" height="24" viewBox="0 0 120 72" fill="none">
-        <path d="M8 36L32 12H88L112 36L88 60H32L8 36Z" stroke="#000" stroke-width="6"/>
-        <path d="M49 28L40 36L49 44M64 25L56 47M71 28L80 36L71 44" stroke="#000" stroke-width="6" stroke-linecap="square"/>
+      <svg width="36" height="24" viewBox="0 0 96 64" fill="none">
+        <rect x="3" y="3" width="90" height="58" stroke="#000" stroke-width="5"/>
+        <path d="M34 20L18 32L34 44M54 16L42 48M62 20L78 32L62 44" stroke="#000" stroke-width="6.5" stroke-linecap="square"/>
       </svg>
       <span>easycompcode.com // ICPC TEAM NOTEBOOK</span>
     </div>
