@@ -96,7 +96,7 @@
     };
   }
 
-  function spawnConfettiBurst(originEl) {
+  function spawnAcShockwave(originEl) {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999;';
@@ -110,67 +110,61 @@
 
     const rect = originEl ? originEl.getBoundingClientRect() : null;
     const cx = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-    const cy = rect ? Math.max(80, rect.top + rect.height / 2) : window.innerHeight * 0.38;
-    const colors = ['#22c55e', '#4ade80', '#86efac', '#ffffff', '#16a34a', '#bbf7d0'];
-    const particles = [];
-    for (let i = 0; i < 110; i++) {
-      const angle = (Math.PI * 2 * Math.random());
-      const speed = 3 + Math.random() * 11;
-      particles.push({
-        x: cx + (Math.random() - 0.5) * 140,
-        y: cy + (Math.random() - 0.5) * 20,
-        vx: Math.cos(angle) * speed * (0.8 + Math.random() * 0.5),
-        vy: Math.sin(angle) * speed - (4.5 + Math.random() * 4.5),
-        w: 5 + Math.random() * 6,
-        h: 4 + Math.random() * 8,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 0.32,
-        color: colors[i % colors.length],
-        life: 1
-      });
-    }
+    const cy = rect ? rect.top + rect.height / 2 : window.innerHeight * 0.45;
+    const maxR = Math.hypot(window.innerWidth, window.innerHeight) * 0.65;
 
     const start = performance.now();
-    const duration = 2100;
+    const duration = 920;
     function frame(now) {
       const elapsed = now - start;
       if (elapsed > duration) { canvas.remove(); return; }
+      const p = elapsed / duration;
+      const ease = 1 - Math.pow(1 - p, 3);
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      for (const p of particles) {
-        p.vy += 0.28;
-        p.vx *= 0.985;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rot += p.vrot;
-        p.life = Math.max(0, 1 - elapsed / duration);
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.globalAlpha = p.life;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-        ctx.restore();
+
+      // Expanding dual emerald shockwave rings
+      for (let k = 0; k < 2; k++) {
+        const pk = Math.max(0, Math.min(1, (p - k * 0.14) / (1 - k * 0.14)));
+        if (pk <= 0) continue;
+        const ek = 1 - Math.pow(1 - pk, 3);
+        const r = 24 + ek * maxR;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(74, 222, 128, ${(1 - pk) * (k === 0 ? 0.65 : 0.4)})`;
+        ctx.lineWidth = (1 - pk) * (k === 0 ? 5 : 2.5);
+        ctx.stroke();
+      }
+
+      // Horizontal laser scan across the verdict box
+      if (rect && p < 0.75) {
+        const sp = p / 0.75;
+        const sx = rect.left + rect.width * ease;
+        const grad = ctx.createLinearGradient(sx - 90, 0, sx + 20, 0);
+        grad.addColorStop(0, 'rgba(34, 197, 94, 0)');
+        grad.addColorStop(0.8, 'rgba(74, 222, 128, 0.42)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0.75)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(Math.max(rect.left, sx - 90), rect.top, Math.min(110, sx - rect.left + 20), rect.height);
+        ctx.globalAlpha = 1 - sp;
       }
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
   }
 
-  function triggerVerdictFX(ok, targetEl, withConfetti = true) {
-    // Re-trigger CSS animation on verdict panel
+  function triggerVerdictFX(ok, targetEl, withWave = true) {
     if (targetEl) {
       targetEl.classList.remove('is-ac', 'is-wa');
       void targetEl.offsetWidth;
       targetEl.classList.add(ok ? 'is-ac' : 'is-wa');
     }
-    // Edge glow flash
     const edge = document.createElement('div');
     edge.className = `verdict-fx-edge ${ok ? 'is-ac' : 'is-wa'}`;
     document.body.appendChild(edge);
     setTimeout(() => edge.remove(), 950);
 
-    if (ok && withConfetti) {
-      spawnConfettiBurst(targetEl);
+    if (ok && withWave) {
+      spawnAcShockwave(targetEl);
     }
   }
 

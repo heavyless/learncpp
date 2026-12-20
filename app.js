@@ -1576,6 +1576,11 @@
       </section>
 
       <section class="content-block">
+        <h2>Интерактивная визуализация</h2>
+        <div id="problemVizMount"></div>
+      </section>
+
+      <section class="content-block">
         <h2>Примеры</h2>
         <div class="examples-list" id="examplesList"></div>
       </section>
@@ -1691,6 +1696,11 @@
     }
 
     renderSolutionLang('cpp');
+
+    const vizContainer = document.getElementById('problemVizMount');
+    if (vizContainer && window.CP_VIZ) {
+      window.CP_VIZ.mountProblemVisualizer(vizContainer, problem);
+    }
 
     const judgeContainer = document.getElementById('problemLiveJudgeBlock');
     if (judgeContainer && window.CP_JUDGE) {
