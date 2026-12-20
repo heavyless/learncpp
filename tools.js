@@ -1484,9 +1484,404 @@
   }
 
   /* ========================================================================
-     Main Tools View Entrypoint
+     9. Online 5-Language IDE Playground (Wandbox CORS Compiler)
      ======================================================================== */
-  let activeToolTab = 'complexity';
+  function mountOnlineIdeTool(container) {
+    const J = window.CP_JUDGE;
+    let curLang = 'cpp';
+
+    const SAMPLES = {
+      cpp: `#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n);\n    for (int& x : a) cin >> x;\n    sort(a.begin(), a.end());\n    for (int x : a) cout << x << ' ';\n    cout << "\\n";\n    return 0;\n}\n`,
+      python: `import sys\n\ndata = list(map(int, sys.stdin.read().split()))\nif data:\n    n, a = data[0], sorted(data[1:])\n    print(*a)\n`,
+      rust: `use std::io::{self, Read};\n\nfn main() {\n    let mut s = String::new();\n    io::stdin().read_to_string(&mut s).unwrap();\n    let mut nums: Vec<i64> = s.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect();\n    nums.sort_unstable();\n    let out: Vec<String> = nums.iter().map(|x| x.to_string()).collect();\n    println!("{}", out.join(" "));\n}\n`,
+      java: `import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (!sc.hasNextInt()) return;\n        int n = sc.nextInt();\n        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        Arrays.sort(a);\n        StringBuilder sb = new StringBuilder();\n        for (int x : a) sb.append(x).append(' ');\n        System.out.println(sb.toString().trim());\n    }\n}\n`,
+      go: `package main\n\nimport (\n    "fmt"\n    "slices"\n)\n\nfunc main() {\n    var n int\n    if _, err := fmt.Scan(&n); err != nil { return }\n    a := make([]int, n)\n    for i := 0; i < n; i++ { fmt.Scan(&a[i]) }\n    slices.Sort(a)\n    for i, x := range a {\n        if i > 0 { fmt.Print(" ") }\n        fmt.Print(x)\n    }\n    fmt.Println()\n}\n`
+    };
+
+    container.innerHTML = `
+      <section class="card">
+        <span class="section-kicker">ONLINE IDE // КОМПИЛЯТОР В БРАУЗЕРЕ (5 ЯП)</span>
+        <h2>Онлайн-песочница C++20 · Python 3 · Rust · Java 21 · Go</h2>
+        <div class="search-row" style="margin-bottom:0.75rem;">
+          <select id="ideLangSelect" class="tool-input" style="width:auto;">
+            ${Object.entries(J.DEFAULT_COMPILERS).map(([id, c]) => `<option value="${id}">${c.label}</option>`).join('')}
+          </select>
+          <button type="button" id="ideRunBtn" class="btn btn-primary">[ ▶ ЗАПУСТИТЬ (Ctrl+Enter) ]</button>
+          <button type="button" id="ideSampleBtn" class="btn btn-sm">[ ПРИМЕР КОДА ]</button>
+        </div>
+
+        <textarea id="ideCodeArea" class="judge-editor" rows="15" spellcheck="false"></textarea>
+
+        <div class="tools-split" style="margin-top:0.85rem;">
+          <label class="tool-field">
+            <span>Входные данные (stdin)</span>
+            <textarea id="ideStdin" class="tool-textarea" rows="5">6\n42 7 19 1 100 3</textarea>
+          </label>
+          <div class="tool-field">
+            <span>Вывод программы (stdout / stderr)</span>
+            <pre id="ideOutput" class="judge-log" style="min-height:112px; margin:0;">Нажмите [ ▶ ЗАПУСТИТЬ ]...</pre>
+          </div>
+        </div>
+      </section>
+    `;
+
+    const langSel = document.getElementById('ideLangSelect');
+    const codeArea = document.getElementById('ideCodeArea');
+    const stdinEl = document.getElementById('ideStdin');
+    const outEl = document.getElementById('ideOutput');
+    const runBtn = document.getElementById('ideRunBtn');
+
+    codeArea.value = SAMPLES.cpp;
+
+    async function execIde() {
+      runBtn.disabled = true;
+      outEl.textContent = `[ Компиляция и выполнение (${J.DEFAULT_COMPILERS[curLang].label})... ]`;
+      try {
+        const res = await J.runCode(curLang, codeArea.value, stdinEl.value);
+        if (res.compileError) {
+          outEl.textContent = `[CE // ОШИБКА КОМПИЛЯЦИИ]\n${res.compileError}`;
+        } else {
+          let txt = `[EXIT ${res.status}${res.signal ? ' · ' + res.signal : ''} · ${res.compilerUsed}]\n`;
+          txt += res.stdout || '(пустой stdout)';
+          if (res.stderr) txt += `\n--- STDERR ---\n${res.stderr}`;
+          outEl.textContent = txt;
+        }
+      } catch (e) {
+        outEl.textContent = `[ОШИБКА СЕТИ] ${e.message}`;
+      } finally {
+        runBtn.disabled = false;
+      }
+    }
+
+    langSel.addEventListener('change', () => {
+      curLang = langSel.value;
+      codeArea.value = SAMPLES[curLang] || J.STARTERS[curLang];
+    });
+    document.getElementById('ideSampleBtn').addEventListener('click', () => {
+      codeArea.value = SAMPLES[curLang] || J.STARTERS[curLang];
+    });
+    runBtn.addEventListener('click', execIde);
+    J.enableTabIndent(codeArea, execIde);
+  }
+
+  /* ========================================================================
+     10. Sorting & Binary Search Step-by-Step Canvas Visualizer
+     ======================================================================== */
+  function mountSortingVisualizer(container) {
+    container.innerHTML = `
+      <section class="card">
+        <span class="section-kicker">SORT & BINSEARCH LAB // ВИЗУАЛИЗАЦИЯ СОРТИРОВОК И БИНПОИСКА</span>
+        <h2>Пошаговый визуализатор QuickSort · MergeSort · HeapSort · lower_bound</h2>
+
+        <div class="tool-form-row" style="margin-bottom:0.85rem;">
+          <label class="tool-field">
+            <span>Алгоритм</span>
+            <select id="svAlgo" class="tool-input">
+              <option value="quick">QuickSort — O(N log N)</option>
+              <option value="merge">MergeSort — O(N log N)</option>
+              <option value="heap">HeapSort — O(N log N)</option>
+              <option value="binsearch">Binary Search (lower_bound) — O(log N)</option>
+            </select>
+          </label>
+          <label class="tool-field">
+            <span>Размер массива N</span>
+            <input type="number" id="svSize" class="tool-input" value="28" min="8" max="64">
+          </label>
+          <label class="tool-field">
+            <span>Цель X (для бинпоиска)</span>
+            <input type="number" id="svTarget" class="tool-input" value="55" min="1" max="100">
+          </label>
+        </div>
+
+        <div class="search-row" style="margin-bottom:0.85rem;">
+          <button type="button" id="svResetBtn" class="btn btn-primary btn-sm">[ СГЕНЕРИРОВАТЬ ]</button>
+          <button type="button" id="svPrevBtn" class="btn btn-sm">◀ Шаг</button>
+          <button type="button" id="svNextBtn" class="btn btn-sm">Шаг ▶</button>
+          <button type="button" id="svPlayBtn" class="btn btn-sm">Авто ▶▶</button>
+        </div>
+
+        <canvas id="svCanvas" width="960" height="320" class="graph-canvas"></canvas>
+        <div id="svInfo" class="complexity-line" style="margin-top:0.75rem; margin-bottom:0;"></div>
+      </section>
+    `;
+
+    const algoEl = document.getElementById('svAlgo');
+    const sizeEl = document.getElementById('svSize');
+    const targetEl = document.getElementById('svTarget');
+    const canvas = document.getElementById('svCanvas');
+    const ctx = canvas.getContext('2d');
+    const infoEl = document.getElementById('svInfo');
+    const playBtn = document.getElementById('svPlayBtn');
+
+    let frames = [];
+    let fIdx = 0;
+    let timer = null;
+
+    function stop() {
+      if (timer) { clearInterval(timer); timer = null; }
+      playBtn.textContent = 'Авто ▶▶';
+    }
+
+    function buildFrames() {
+      stop();
+      const n = Math.max(8, Math.min(64, Number(sizeEl.value) || 28));
+      const algo = algoEl.value;
+      const arr = Array.from({ length: n }, () => 8 + Math.floor(Math.random() * 92));
+      frames = [];
+      let cmps = 0, swps = 0;
+
+      const pushFrame = (a, hi = [], range = null, msg = '') => {
+        frames.push({ a: a.slice(), hi: new Set(hi), range, cmps, swps, msg });
+      };
+
+      if (algo === 'binsearch') {
+        arr.sort((x, y) => x - y);
+        const target = Number(targetEl.value) || 50;
+        let l = -1, r = n;
+        pushFrame(arr, [], [0, n - 1], `Старт lower_bound(${target}): инвариант a[l] < ${target} <= a[r], (l=${l}, r=${r})`);
+        while (r - l > 1) {
+          const m = Math.floor((l + r) / 2);
+          cmps++;
+          pushFrame(arr, [m], [l + 1, r - 1], `Сравнение m=${m}: a[${m}]=${arr[m]} ${arr[m] >= target ? '>=' : '<'} ${target}`);
+          if (arr[m] >= target) r = m;
+          else l = m;
+        }
+        pushFrame(arr, r < n ? [r] : [], null, r < n ? `Найдено: индекс r=${r}, a[${r}]=${arr[r]} (первый >= ${target})` : `Все элементы < ${target} (ответ n=${n})`);
+      } else if (algo === 'quick') {
+        pushFrame(arr, [], null, 'Старт QuickSort');
+        const qs = (l, r) => {
+          if (l >= r) return;
+          const piv = arr[Math.floor((l + r) / 2)];
+          let i = l, j = r;
+          while (i <= j) {
+            while (arr[i] < piv) { cmps++; i++; }
+            while (arr[j] > piv) { cmps++; j--; }
+            if (i <= j) {
+              cmps++;
+              if (i !== j) { [arr[i], arr[j]] = [arr[j], arr[i]]; swps++; pushFrame(arr, [i, j], [l, r], `Swap(${i}, ${j}) вокруг опорного pivot=${piv}`); }
+              i++; j--;
+            }
+          }
+          if (l < j) qs(l, j);
+          if (i < r) qs(i, r);
+        };
+        qs(0, n - 1);
+        pushFrame(arr, [], null, 'QuickSort завершён!');
+      } else if (algo === 'merge') {
+        pushFrame(arr, [], null, 'Старт MergeSort');
+        const ms = (l, r) => {
+          if (r - l <= 1) return;
+          const m = Math.floor((l + r) / 2);
+          ms(l, m); ms(m, r);
+          const tmp = [];
+          let i = l, j = m;
+          while (i < m && j < r) {
+            cmps++;
+            if (arr[i] <= arr[j]) tmp.push(arr[i++]);
+            else tmp.push(arr[j++]);
+          }
+          while (i < m) tmp.push(arr[i++]);
+          while (j < r) tmp.push(arr[j++]);
+          for (let k = 0; k < tmp.length; ++k) {
+            arr[l + k] = tmp[k];
+            swps++;
+          }
+          pushFrame(arr, [l, r - 1], [l, r - 1], `Слияние подотрезка [${l}, ${r - 1}]`);
+        };
+        ms(0, n);
+        pushFrame(arr, [], null, 'MergeSort завершён!');
+      } else {
+        pushFrame(arr, [], null, 'Старт HeapSort');
+        const sift = (sz, i) => {
+          while (true) {
+            let best = i, l = 2 * i + 1, r = 2 * i + 2;
+            if (l < sz) { cmps++; if (arr[l] > arr[best]) best = l; }
+            if (r < sz) { cmps++; if (arr[r] > arr[best]) best = r; }
+            if (best === i) break;
+            [arr[i], arr[best]] = [arr[best], arr[i]];
+            swps++;
+            pushFrame(arr, [i, best], [0, sz - 1], `Просеивание вниз в куче размера ${sz}`);
+            i = best;
+          }
+        };
+        for (let i = Math.floor(n / 2) - 1; i >= 0; --i) sift(n, i);
+        for (let end = n - 1; end > 0; --end) {
+          [arr[0], arr[end]] = [arr[end], arr[0]];
+          swps++;
+          pushFrame(arr, [0, end], [0, end - 1], `Максимум ${arr[end]} перемещён в конец [${end}]`);
+          sift(end, 0);
+        }
+        pushFrame(arr, [], null, 'HeapSort завершён!');
+      }
+
+      fIdx = 0;
+      draw();
+    }
+
+    function draw() {
+      const fr = frames[fIdx];
+      if (!fr) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#0D0D0D';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const n = fr.a.length;
+      const pad = 28;
+      const bw = (canvas.width - pad * 2) / n;
+
+      for (let i = 0; i < n; ++i) {
+        const val = fr.a[i];
+        const bh = Math.max(8, (val / 100) * (canvas.height - 64));
+        const x = pad + i * bw;
+        const y = canvas.height - 28 - bh;
+        const isHi = fr.hi.has(i);
+        const inRange = fr.range && i >= fr.range[0] && i <= fr.range[1];
+
+        ctx.fillStyle = isHi ? '#FFFFFF' : (inRange ? '#5A5A5A' : '#262626');
+        ctx.fillRect(x + 1, y, Math.max(2, bw - 3), bh);
+
+        if (n <= 32) {
+          ctx.fillStyle = isHi ? '#FFFFFF' : '#888888';
+          ctx.font = '10px JetBrains Mono, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(val), x + bw / 2, y - 6);
+        }
+      }
+
+      infoEl.textContent = `[Кадр ${fIdx + 1}/${frames.length}] Сравнений: ${fr.cmps} | Записей/обменов: ${fr.swps} | ${fr.msg}`;
+    }
+
+    document.getElementById('svResetBtn').addEventListener('click', buildFrames);
+    algoEl.addEventListener('change', buildFrames);
+    document.getElementById('svPrevBtn').addEventListener('click', () => { stop(); if (fIdx > 0) { fIdx--; draw(); } });
+    document.getElementById('svNextBtn').addEventListener('click', () => { stop(); if (fIdx + 1 < frames.length) { fIdx++; draw(); } });
+    playBtn.addEventListener('click', () => {
+      if (timer) { stop(); return; }
+      if (fIdx + 1 >= frames.length) fIdx = 0;
+      playBtn.textContent = 'Стоп ■';
+      timer = setInterval(() => {
+        if (fIdx + 1 < frames.length) { fIdx++; draw(); }
+        else stop();
+      }, 85);
+    });
+
+    buildFrames();
+  }
+
+  /* ========================================================================
+     11. SRS Algo-Flashcards (100 Glossary Terms)
+     ======================================================================== */
+  function mountFlashcardsTool(container) {
+    const CARDS_KEY = 'cpt.cards.v1';
+    const terms = window.CP_DATA.terms || [];
+    let knownSet = new Set();
+    try { knownSet = new Set(JSON.parse(localStorage.getItem(CARDS_KEY) || '[]')); } catch (_) {}
+    const saveKnown = () => { try { localStorage.setItem(CARDS_KEY, JSON.stringify(Array.from(knownSet))); } catch (_) {} };
+
+    let onlyUnknown = true;
+    let curIdx = 0;
+    let flipped = false;
+
+    function pool() {
+      return onlyUnknown ? terms.filter((t) => !knownSet.has(t.id)) : terms;
+    }
+
+    function render() {
+      const list = pool();
+      if (curIdx >= list.length) curIdx = 0;
+      const item = list[curIdx];
+
+      container.innerHTML = `
+        <section class="card">
+          <div class="breadcrumb-bar" style="margin-bottom:0.5rem;">
+            <div>
+              <span class="section-kicker">SRS FLASHCARDS // ИНТЕРВАЛЬНЫЕ КАРТОЧКИ</span>
+              <h2 style="margin:0;">Тренажёр терминов и концепций (изучено: ${knownSet.size} / ${terms.length})</h2>
+            </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="fcOnlyUnknown" class="custom-checkbox" ${onlyUnknown ? 'checked' : ''}>
+              <span>Только неизученные</span>
+            </label>
+          </div>
+
+          ${!item ? `
+            <div class="empty-state">
+              <h3>Все ${terms.length} карточек отмечены изученными!</h3>
+              <button type="button" id="fcResetAll" class="btn">Сбросить прогресс карточек</button>
+            </div>
+          ` : `
+            <div id="fcStage" class="flashcard-stage" tabindex="0">
+              <span class="tag" style="margin-bottom:0.75rem;">${item.category} · Карточка ${curIdx + 1} / ${list.length}</span>
+              ${!flipped ? `
+                <h2 style="font-size:1.6rem; margin-bottom:0.5rem;">${item.term}</h2>
+                <p class="mono" style="color:var(--muted); margin:0;">[ Кликните, чтобы перевернуть ]</p>
+              ` : `
+                <h3 style="margin-bottom:0.4rem;">${item.term}</h3>
+                <p class="mono" style="color:var(--heading);">${item.short}</p>
+                <p style="max-width:62ch; margin:0;">${item.details}</p>
+              `}
+            </div>
+            <div class="search-row" style="justify-content:center;">
+              <button type="button" id="fcPrevBtn" class="btn btn-sm">← Назад</button>
+              <button type="button" id="fcFlipBtn" class="btn">[ ПЕРЕВЕРНУТЬ ]</button>
+              <button type="button" id="fcRepeatBtn" class="btn">[ ПОВТОРИТЬ ПОЗЖЕ ]</button>
+              <button type="button" id="fcKnowBtn" class="btn btn-primary">[ ЗНАЮ ✓ ]</button>
+            </div>
+          `}
+        </section>
+      `;
+
+      document.getElementById('fcOnlyUnknown').addEventListener('change', (e) => {
+        onlyUnknown = e.target.checked;
+        curIdx = 0;
+        flipped = false;
+        render();
+      });
+
+      const resetAll = document.getElementById('fcResetAll');
+      if (resetAll) {
+        resetAll.addEventListener('click', () => { knownSet.clear(); saveKnown(); render(); });
+        return;
+      }
+
+      const stage = document.getElementById('fcStage');
+      if (window.renderMathInElement) {
+        window.renderMathInElement(stage, {
+          delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+          throwOnError: false
+        });
+      }
+
+      const doFlip = () => { flipped = !flipped; render(); };
+      stage.addEventListener('click', doFlip);
+      document.getElementById('fcFlipBtn').addEventListener('click', doFlip);
+      document.getElementById('fcPrevBtn').addEventListener('click', () => {
+        curIdx = (curIdx - 1 + list.length) % list.length;
+        flipped = false;
+        render();
+      });
+      document.getElementById('fcRepeatBtn').addEventListener('click', () => {
+        knownSet.delete(item.id);
+        saveKnown();
+        curIdx = (curIdx + 1) % list.length;
+        flipped = false;
+        render();
+      });
+      document.getElementById('fcKnowBtn').addEventListener('click', () => {
+        knownSet.add(item.id);
+        saveKnown();
+        flipped = false;
+        render();
+      });
+    }
+
+    render();
+  }
+
+  /* ========================================================================
+     Main Tools View Entrypoint (11 Labs)
+     ======================================================================== */
+  let activeToolTab = 'ide';
 
   window.CP_TOOLS = {
     syncTimerDisplays,
@@ -1495,20 +1890,23 @@
       appEl.innerHTML = `
         <div class="section-head">
           <div>
-            <span class="section-kicker">WORKBENCH // ИНТЕРАКТИВНЫЕ ИНСТРУМЕНТЫ (8 ЛАБОРАТОРИЙ)</span>
+            <span class="section-kicker">WORKBENCH // 11 ИНТЕРАКТИВНЫХ ИНСТРУМЕНТОВ</span>
             <h1>Инструменты и тренажёры олимпиадника</h1>
           </div>
         </div>
 
         <div class="tools-tabs" role="tablist">
-          <button type="button" class="chip ${activeToolTab === 'complexity' ? 'active' : ''}" data-tab="complexity">01 / Асимптотика и Память</button>
-          <button type="button" class="chip ${activeToolTab === 'bitwise' ? 'active' : ''}" data-tab="bitwise">02 / Битовая лаборатория</button>
-          <button type="button" class="chip ${activeToolTab === 'graph' ? 'active' : ''}" data-tab="graph">03 / Визуализатор графов</button>
-          <button type="button" class="chip ${activeToolTab === 'segtree' ? 'active' : ''}" data-tab="segtree">04 / Дерево отрезков</button>
-          <button type="button" class="chip ${activeToolTab === 'testgen' ? 'active' : ''}" data-tab="testgen">05 / Генератор тестов</button>
-          <button type="button" class="chip ${activeToolTab === 'mashup' ? 'active' : ''}" data-tab="mashup">06 / Виртуальный контест</button>
-          <button type="button" class="chip ${activeToolTab === 'quiz' ? 'active' : ''}" data-tab="quiz">07 / CP//QUIZ (${(window.CP_DATA.quiz || []).length})</button>
-          <button type="button" class="chip ${activeToolTab === 'timer' ? 'active' : ''}" data-tab="timer">08 / Таймер контеста</button>
+          <button type="button" class="chip ${activeToolTab === 'ide' ? 'active' : ''}" data-tab="ide">01 / Онлайн-IDE (5 ЯП)</button>
+          <button type="button" class="chip ${activeToolTab === 'complexity' ? 'active' : ''}" data-tab="complexity">02 / Асимптотика и Память</button>
+          <button type="button" class="chip ${activeToolTab === 'bitwise' ? 'active' : ''}" data-tab="bitwise">03 / Битовая лаборатория</button>
+          <button type="button" class="chip ${activeToolTab === 'graph' ? 'active' : ''}" data-tab="graph">04 / Визуализатор графов</button>
+          <button type="button" class="chip ${activeToolTab === 'segtree' ? 'active' : ''}" data-tab="segtree">05 / Дерево отрезков</button>
+          <button type="button" class="chip ${activeToolTab === 'sorting' ? 'active' : ''}" data-tab="sorting">06 / Сортировки & Бинпоиск</button>
+          <button type="button" class="chip ${activeToolTab === 'testgen' ? 'active' : ''}" data-tab="testgen">07 / Генератор тестов</button>
+          <button type="button" class="chip ${activeToolTab === 'mashup' ? 'active' : ''}" data-tab="mashup">08 / Виртуальный контест</button>
+          <button type="button" class="chip ${activeToolTab === 'flashcards' ? 'active' : ''}" data-tab="flashcards">09 / Флеш-карточки (100)</button>
+          <button type="button" class="chip ${activeToolTab === 'quiz' ? 'active' : ''}" data-tab="quiz">10 / CP//QUIZ (${(window.CP_DATA.quiz || []).length})</button>
+          <button type="button" class="chip ${activeToolTab === 'timer' ? 'active' : ''}" data-tab="timer">11 / Таймер контеста</button>
         </div>
 
         <div id="toolStage"></div>
@@ -1521,12 +1919,15 @@
         appEl.querySelectorAll('.tools-tabs .chip').forEach((c) => {
           c.classList.toggle('active', c.dataset.tab === tab);
         });
-        if (tab === 'complexity') mountComplexityTool(stage);
+        if (tab === 'ide') mountOnlineIdeTool(stage);
+        else if (tab === 'complexity') mountComplexityTool(stage);
         else if (tab === 'bitwise') mountBitwiseTool(stage);
         else if (tab === 'graph') mountGraphVisualizer(stage);
         else if (tab === 'segtree') mountSegTreeVisualizer(stage);
+        else if (tab === 'sorting') mountSortingVisualizer(stage);
         else if (tab === 'testgen') mountTestGenTool(stage);
         else if (tab === 'mashup') mountMashupTool(stage);
+        else if (tab === 'flashcards') mountFlashcardsTool(stage);
         else if (tab === 'quiz') mountQuizTool(stage);
         else if (tab === 'timer') mountTimerTool(stage);
       }

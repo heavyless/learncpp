@@ -126,7 +126,7 @@
       activity: activityMap,
       quizBest: Number(localStorage.getItem(QUIZ_BEST_KEY)) || 0
     };
-    downloadFile('cp-terminal-backup.json', JSON.stringify(payload, null, 2), 'application/json');
+    downloadFile('easycompcode-backup.json', JSON.stringify(payload, null, 2), 'application/json');
   }
 
   function importProgressFile(file, onDone) {
@@ -378,12 +378,15 @@
       }
     }));
     [
+      { t: 'Онлайн-IDE Компилятор (C++20 / Python / Rust / Java / Go)', tab: 'ide' },
       { t: 'Калькулятор асимптотики и памяти', tab: 'complexity' },
       { t: 'Битовая лаборатория (Bitmask Lab)', tab: 'bitwise' },
       { t: 'Визуализатор графов (BFS / DFS / Дейкстра)', tab: 'graph' },
       { t: 'Визуализатор Дерева отрезков (SUM/MIN/MAX/GCD)', tab: 'segtree' },
+      { t: 'Визуализатор сортировок и бинарного поиска', tab: 'sorting' },
       { t: 'Генератор тестов (Test Case Generator)', tab: 'testgen' },
       { t: 'Виртуальный контест (Mashup Builder)', tab: 'mashup' },
+      { t: 'Флеш-карточки терминов (SRS / Anki)', tab: 'flashcards' },
       { t: 'CP//QUIZ — Тренажёр знаний', tab: 'quiz' },
       { t: 'Таймер контеста (CF / ICPC / ВсОШ)', tab: 'timer' }
     ].forEach((tool) => items.push({
@@ -537,8 +540,79 @@
   /* ========================================================================
      Views
      ======================================================================== */
+  function buildRankAndBadgesHtml() {
+    const solvedProblems = DATA.problems.filter((p) => isSolved(p.id));
+    const solvedCnt = solvedProblems.length;
+    const hardCnt = solvedProblems.filter((p) => p.difficulty === 'Hard').length;
+    const medCnt = solvedProblems.filter((p) => p.difficulty === 'Medium').length;
+    const easyCnt = solvedProblems.filter((p) => p.difficulty === 'Easy').length;
+    const graphCnt = solvedProblems.filter((p) => p.topic === 'Графы').length;
+    const dpCnt = solvedProblems.filter((p) => p.topic === 'ДП').length;
+    const dsCnt = solvedProblems.filter((p) => p.topic === 'Структуры данных').length;
+    const quizBest = Number(localStorage.getItem(QUIZ_BEST_KEY)) || 0;
+    let cardsKnown = 0;
+    try { cardsKnown = (JSON.parse(localStorage.getItem('cpt.cards.v1') || '[]')).length; } catch (_) {}
+    const streak = computeStreak();
+
+    const xp = easyCnt * 50 + medCnt * 100 + hardCnt * 200 + roadmapSet.size * 30 + cardsKnown * 5 + quizBest * 15;
+    const RANKS = [
+      { min: 0, name: 'NEWBIE', next: 250 },
+      { min: 250, name: 'PUPIL', next: 700 },
+      { min: 700, name: 'SPECIALIST', next: 1400 },
+      { min: 1400, name: 'EXPERT', next: 2400 },
+      { min: 2400, name: 'CANDIDATE MASTER', next: 3600 },
+      { min: 3600, name: 'MASTER', next: 5000 },
+      { min: 5000, name: 'GRANDMASTER', next: 5000 }
+    ];
+    let rank = RANKS[0];
+    for (const r of RANKS) if (xp >= r.min) rank = r;
+    const pct = rank.name === 'GRANDMASTER'
+      ? 100
+      : Math.min(100, Math.round(((xp - rank.min) / Math.max(1, rank.next - rank.min)) * 100));
+
+    const badges = [
+      { title: 'FIRST AC', desc: 'Решена 1-я задача', ok: solvedCnt >= 1 },
+      { title: 'SOLVER X10', desc: 'Решено 10+ задач', ok: solvedCnt >= 10 },
+      { title: 'HARDCORE', desc: 'Решена Hard-задача', ok: hardCnt >= 1 },
+      { title: 'GRAPH RUNNER', desc: '3+ задачи на графы', ok: graphCnt >= 3 },
+      { title: 'DP ARCHITECT', desc: '3+ задачи на ДП', ok: dpCnt >= 3 },
+      { title: 'DATA LORD', desc: '3+ структуры данных', ok: dsCnt >= 3 },
+      { title: 'ROADMAPPER', desc: '10+ тем чеклиста', ok: roadmapSet.size >= 10 },
+      { title: 'SCHOLAR', desc: '25+ флеш-карточек', ok: cardsKnown >= 25 },
+      { title: 'QUIZ ACE', desc: '15+ в CP//QUIZ', ok: quizBest >= 15 },
+      { title: 'STREAK 3+', desc: '3+ дня подряд', ok: streak >= 3 },
+      { title: 'CURATOR', desc: '3+ в избранном / заметках', ok: bookmarkSet.size + Object.keys(userNotesMap).length >= 3 },
+      { title: 'GRANDMASTER', desc: '5000+ очков XP', ok: xp >= 5000 }
+    ];
+    const unlockedCnt = badges.filter((b) => b.ok).length;
+
+    return `
+      <section class="rank-card" aria-label="Ранг и достижения">
+        <div class="rank-top">
+          <div>
+            <span class="section-kicker" style="margin-bottom:0.2rem;">PROFILE // РАНГ И ДОСТИЖЕНИЯ (${unlockedCnt}/${badges.length})</span>
+            <div class="mono" style="font-size:1.1rem; color:var(--heading);">
+              <span class="badge badge-hard" style="font-size:0.82rem; margin-right:0.5rem;">${rank.name}</span>
+              XP: ${xp} ${rank.name !== 'GRANDMASTER' ? `/ ${rank.next}` : '(MAX)'}
+            </div>
+          </div>
+          <span class="mono" style="font-size:0.8rem; color:var(--muted);">Easy +50 · Med +100 · Hard +200 · Карточки +5</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+        <div class="badges-grid">
+          ${badges.map((b) => `
+            <div class="ach-badge ${b.ok ? 'is-unlocked' : ''}">
+              <span class="ach-badge-title">${b.ok ? '[✓]' : '[ ]'} ${b.title}</span>
+              <span>${b.desc}</span>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+    `;
+  }
+
   function renderHome() {
-    document.title = 'CP//TERMINAL — Бесплатная школа олимпиадного программирования';
+    document.title = 'easycompcode.com — Бесплатная школа олимпиадного программирования';
     setActiveNav('home');
 
     const totalProblems = DATA.problems.length;
@@ -587,33 +661,45 @@
     appEl.innerHTML = `
       <section class="hero-terminal">
         <div class="terminal-bar">
-          <span>root@cp-terminal:~/manifesto</span>
-          <span>C++20 / IOI / ICPC / ВсОШ · Ctrl+K поиск</span>
+          <span>root@easycompcode.com:~/manifesto</span>
+          <span>C++20 · Py · Rust · Java · Go · Ctrl+K</span>
         </div>
         <div class="terminal-body">
-          <div class="terminal-cmd"><span class="prompt">$</span>cat manifesto.txt</div>
-          <h1 class="hero-title">Спортивное программирование без воды и пейволлов.</h1>
-          <p class="hero-lead">
-            Открытая платформа для подготовки к Codeforces, ВсОШ, ICPC и IOI: ${totalProblems} задач с разборами и проверенным C++20 кодом,
-            ${totalNotes} глубоких конспектов, ${totalTerms} терминов, ${totalArchives} проверенных архивов и интерактивные тренажёры прямо в браузере.
-          </p>
+          <div class="hero-top-flex">
+            <div>
+              <div class="terminal-cmd"><span class="prompt">$</span>cat manifesto.txt</div>
+              <h1 class="hero-title" style="margin-bottom:0.45rem;">easycompcode.com — олимпиадное программирование без пейволлов.</h1>
+              <p class="hero-lead" style="margin-bottom:0;">
+                Открытая платформа подготовки к IOI, ICPC, ВсОШ и Codeforces: ${totalProblems} задач со встроенным онлайн-компилятором и чекером,
+                ${totalNotes} конспектов, ${totalTerms} терминов, ${totalArchives} проверенных ресурсов и 11 интерактивных лабораторий.
+              </p>
+            </div>
+            <svg class="hero-eye-emblem" viewBox="0 0 120 72" fill="none" role="img" aria-label="easycompcode.com Eye Code Emblem">
+              <path d="M4 14V4H14M106 4H116V14M116 58V68H106M14 68H4V58" stroke="#6E6E6E" stroke-width="2.5"/>
+              <path d="M8 36L32 12H88L112 36L88 60H32L8 36Z" fill="#0A0A0A" stroke="#FFFFFF" stroke-width="3.8"/>
+              <path d="M44 18H76L88 30V42L76 54H44L32 42V30L44 18Z" fill="#141414" stroke="#B3B3B3" stroke-width="2"/>
+              <line x1="15" y1="36" x2="28" y2="36" stroke="#FFFFFF" stroke-width="2"/>
+              <line x1="92" y1="36" x2="105" y2="36" stroke="#FFFFFF" stroke-width="2"/>
+              <path d="M49 28L40 36L49 44M64 25L56 47M71 28L80 36L71 44" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="square"/>
+            </svg>
+          </div>
 
           <div class="manifesto-grid">
             <div class="manifesto-item">
-              <div class="manifesto-item-title">01 / Бесплатно</div>
-              <p class="manifesto-item-desc">Никаких подписок, закрытых курсов и регистрации. Всё открыто сразу.</p>
+              <div class="manifesto-item-title">01 / Live Judge</div>
+              <p class="manifesto-item-desc">Пишите код на 5 ЯП и сдавайте на примерах прямо в браузере без регистрации.</p>
             </div>
             <div class="manifesto-item">
               <div class="manifesto-item-title">02 / Проверено</div>
-              <p class="manifesto-item-desc">Каждое C++20 решение скомпилировано и прогнано на тестах, все ссылки живые.</p>
+              <p class="manifesto-item-desc">Все эталонные решения протестированы, все 100 внешних ссылок живые.</p>
             </div>
             <div class="manifesto-item">
-              <div class="manifesto-item-title">03 / Интерактив</div>
-              <p class="manifesto-item-desc">Визуализатор графов, битовая лаборатория, калькулятор TL/ML и CP//QUIZ.</p>
+              <div class="manifesto-item-title">03 / 11 Лабораторий</div>
+              <p class="manifesto-item-desc">Онлайн-IDE, визуализаторы графов/SegTree/сортировок, SRS-карточки и Quiz.</p>
             </div>
             <div class="manifesto-item">
-              <div class="manifesto-item-title">04 / Ваш прогресс</div>
-              <p class="manifesto-item-desc">Закладки, личные заметки, чеклист дорожной карты и экспорт в JSON.</p>
+              <div class="manifesto-item-title">04 / ICPC & Профиль</div>
+              <p class="manifesto-item-desc">Ранги XP, 12 достижений, матрица активности и генератор печатного ICPC-талмуда.</p>
             </div>
           </div>
 
@@ -623,10 +709,12 @@
             <a href="#/langs" class="btn">ЯП (${totalLangs})</a>
             <a href="#/terms" class="btn">Термины (${totalTerms})</a>
             <a href="#/archives" class="btn">Ресурсы (${totalArchives})</a>
-            <a href="#/tools" class="btn">8 Тренажёров</a>
+            <a href="#/tools" class="btn">11 Лабораторий</a>
           </div>
         </div>
       </section>
+
+      ${buildRankAndBadgesHtml()}
 
       <section class="stats-strip" aria-label="Статистика платформы">
         <div class="stat-cell">
@@ -677,8 +765,8 @@
         <a href="#/tools" class="nav-card">
           <div>
             <div class="nav-card-cmd">./tools --workbench</div>
-            <h3>8 интерактивных тренажёров</h3>
-            <p>TL/ML калькулятор, Bitwise Lab, визуализаторы графов и SegTree, генератор тестов, виртуальный тур, Quiz и таймер.</p>
+            <h3>11 интерактивных лабораторий</h3>
+            <p>Онлайн-IDE 5 ЯП, TL/ML, Bitwise, визуализаторы графов, SegTree и сортировок, флеш-карточки, TestGen, Mashup и Quiz.</p>
           </div>
           <span class="nav-card-cta">Открыть инструменты →</span>
         </a>
@@ -749,7 +837,7 @@
   }
 
   function renderProblems() {
-    document.title = 'Архив задач — CP//TERMINAL';
+    document.title = 'Архив задач — easycompcode.com';
     setActiveNav('problems');
 
     const olympiadOptions = ['Все', ...DATA.olympiads];
@@ -1005,7 +1093,7 @@
       return;
     }
 
-    document.title = `${problem.title} — CP//TERMINAL`;
+    document.title = `${problem.title} — easycompcode.com`;
     setActiveNav('problems');
 
     const solved = isSolved(problem.id);
@@ -1066,6 +1154,8 @@
         <h2>Примеры</h2>
         <div class="examples-list" id="examplesList"></div>
       </section>
+
+      <section class="content-block" id="problemLiveJudgeBlock"></section>
 
       <details class="spoiler-block">
         <summary>Подсказка (спойлер)</summary>
@@ -1176,6 +1266,15 @@
     }
 
     renderSolutionLang('cpp');
+
+    const judgeContainer = document.getElementById('problemLiveJudgeBlock');
+    if (judgeContainer && window.CP_JUDGE) {
+      window.CP_JUDGE.mountProblemJudge(judgeContainer, problem, () => {
+        toggleSolved(problem.id, true);
+        detailCheck.checked = true;
+        detailText.textContent = 'СТАТУС: РЕШЕНО';
+      });
+    }
   }
 
   function createExampleBox(title, content) {
@@ -1206,7 +1305,7 @@
   }
 
   function renderNotes() {
-    document.title = 'Конспекты и записи — CP//TERMINAL';
+    document.title = 'Конспекты и записи — easycompcode.com';
     setActiveNav('notes');
 
     const topics = ['Все', ...DATA.topics];
@@ -1318,7 +1417,7 @@
       return;
     }
 
-    document.title = `${note.title} — CP//TERMINAL`;
+    document.title = `${note.title} — easycompcode.com`;
     setActiveNav('notes');
 
     const relatedProblems = note.related
@@ -1432,7 +1531,7 @@
   }
 
   function renderTerms() {
-    document.title = 'Глоссарий терминов — CP//TERMINAL';
+    document.title = 'Глоссарий терминов — easycompcode.com';
     setActiveNav('terms');
 
     const categories = ['Все', ...DATA.termCategories];
@@ -1532,7 +1631,7 @@
   }
 
   function renderArchives() {
-    document.title = 'Проверенные архивы и источники — CP//TERMINAL';
+    document.title = 'Проверенные архивы и источники — easycompcode.com';
     setActiveNav('archives');
 
     const categories = ['Все', ...DATA.archiveCategories];
@@ -1635,7 +1734,7 @@
   }
 
   function renderLangs() {
-    document.title = 'Языки программирования — CP//TERMINAL';
+    document.title = 'Языки программирования — easycompcode.com';
     setActiveNav('langs');
 
     const langs = DATA.languages || [];
@@ -1748,7 +1847,7 @@
   }
 
   function renderTemplates() {
-    document.title = 'Шпаргалки и шаблоны на 5 ЯП — CP//TERMINAL';
+    document.title = 'Шпаргалки и шаблоны на 5 ЯП — easycompcode.com';
     setActiveNav('templates');
 
     const filters = DATA.langFilters || [{ id: 'all', label: 'Все' }];
@@ -1759,6 +1858,7 @@
           <span class="section-kicker">TEMPLATES // ШПАРГАЛКИ (C++20 / PYTHON / RUST / JAVA / GO)</span>
           <h1>Шаблоны и фрагменты кода (${DATA.templates.length})</h1>
         </div>
+        <button type="button" id="printIcpcNotebookBtn" class="btn btn-primary btn-sm">[ 🖨 ICPC NOTEBOOK (PDF) ]</button>
       </div>
 
       <section class="filters-panel" aria-label="Фильтры шаблонов">
@@ -1793,6 +1893,8 @@
     const searchInput = document.getElementById('tplSearchInput');
     const resetBtn = document.getElementById('resetTplBtn');
     const langGroup = document.getElementById('tplLangGroup');
+    const printBtn = document.getElementById('printIcpcNotebookBtn');
+    let currentFilteredTemplates = DATA.templates;
 
     function updateTemplates() {
       const listEl = document.getElementById('templatesList');
@@ -1809,6 +1911,7 @@
       });
 
       countEl.textContent = `Показано: ${filtered.length} из ${DATA.templates.length}`;
+      currentFilteredTemplates = filtered;
       listEl.innerHTML = '';
 
       if (!filtered.length) {
@@ -1849,14 +1952,28 @@
       templateFilterState.lang = btn.dataset.lang;
       langGroup.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
       btn.classList.add('active');
-      updateTemplates();
+      if (printBtn && window.CP_JUDGE) {
+      printBtn.addEventListener('click', () => {
+        const fObj = filters.find((x) => x.id === templateFilterState.lang);
+        window.CP_JUDGE.printIcpcNotebook(currentFilteredTemplates, fObj ? fObj.label : 'Все');
+      });
+    }
+
+    updateTemplates();
     });
+
+    if (printBtn && window.CP_JUDGE) {
+      printBtn.addEventListener('click', () => {
+        const fObj = filters.find((x) => x.id === templateFilterState.lang);
+        window.CP_JUDGE.printIcpcNotebook(currentFilteredTemplates, fObj ? fObj.label : 'Все');
+      });
+    }
 
     updateTemplates();
   }
 
   function renderTools(tab) {
-    document.title = 'Инструменты и тренажёры — CP//TERMINAL';
+    document.title = 'Инструменты и тренажёры — easycompcode.com';
     setActiveNav('tools');
     if (window.CP_TOOLS) {
       window.CP_TOOLS.render(appEl, tab);
@@ -1864,7 +1981,7 @@
   }
 
   function renderNotFound(message) {
-    document.title = '404 — CP//TERMINAL';
+    document.title = '404 — easycompcode.com';
     setActiveNav('');
     appEl.innerHTML = `
       <div class="empty-state">
