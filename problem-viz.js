@@ -9,6 +9,7 @@
     {
       id: 'cses-labyrinth-bfs',
       title: 'Лабиринт: кратчайший путь на сетке (BFS)',
+      source: 'CSES / Классика обходов в ширину',
       olympiad: 'Codeforces',
       topic: 'Графы',
       difficulty: 'Easy',
@@ -67,6 +68,7 @@ int main() {
     {
       id: 'cses-grid-paths-dp',
       title: 'Пути в таблице с препятствиями (2D ДП)',
+      source: 'ВсОШ / Классическая динамика на сетке',
       olympiad: 'ВсОШ',
       topic: 'ДП',
       difficulty: 'Easy',
@@ -112,6 +114,7 @@ int main() {
     {
       id: 'cses-range-min-segtree',
       title: 'Динамический минимум на отрезке (RMQ)',
+      source: 'ICPC / Базовые структуры данных',
       olympiad: 'ICPC',
       topic: 'Структуры данных',
       difficulty: 'Medium',
@@ -164,6 +167,7 @@ int main() {
     {
       id: 'cses-convex-hull',
       title: 'Выпуклая оболочка множества точек (Алгоритм Эндрю)',
+      source: 'ICPC / Вычислительная геометрия',
       olympiad: 'ICPC',
       topic: 'Геометрия',
       difficulty: 'Medium',
@@ -220,6 +224,7 @@ int main() {
     {
       id: 'cf-aggressive-cows',
       title: 'Размещение роутеров на прямой (Бинпоиск по ответу)',
+      source: 'ВсОШ / Классический бинпоиск по ответу',
       olympiad: 'ВсОШ',
       topic: 'Бинпоиск и жадность',
       difficulty: 'Easy',
@@ -273,6 +278,7 @@ int main() {
     {
       id: 'cses-string-matching-kmp',
       title: 'Поиск всех вхождений образца в текст (КМП)',
+      source: 'IOI / Строковые алгоритмы',
       olympiad: 'IOI',
       topic: 'Строки',
       difficulty: 'Easy',
