@@ -17,9 +17,13 @@
   <!-- Styles -->
   <link rel="stylesheet" href="styles.css">
 
-  <!-- Highlight.js (Core + C++ only, styled in styles.css with strict monochrome palette) -->
+  <!-- Highlight.js (Core + C++/Python/Rust/Java/Go, styled in styles.css with strict monochrome palette) -->
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/cpp.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/java.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/go.min.js"></script>
 
   <!-- KaTeX JS -->
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
@@ -44,6 +48,7 @@
         <a href="#/" data-route="home" class="nav-link">~/home</a>
         <a href="#/problems" data-route="problems" class="nav-link">~/problems</a>
         <a href="#/notes" data-route="notes" class="nav-link">~/notes</a>
+        <a href="#/langs" data-route="langs" class="nav-link">~/langs</a>
         <a href="#/terms" data-route="terms" class="nav-link">~/terms</a>
         <a href="#/archives" data-route="archives" class="nav-link">~/archives</a>
         <a href="#/templates" data-route="templates" class="nav-link">~/templates</a>
@@ -92,6 +97,7 @@
   <script src="data-extra.js"></script>
   <script src="data-problems-mega.js"></script>
   <script src="data-mega.js"></script>
+  <script src="data-langs.js"></script>
   <script src="tools.js"></script>
   <script src="app.js"></script>
 </body>

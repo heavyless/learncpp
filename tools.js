@@ -932,6 +932,558 @@
   }
 
   /* ========================================================================
+     6. Interactive Test Case Generator (for stress-testing & debugging)
+     ======================================================================== */
+  function mountTestGenTool(container) {
+    container.innerHTML = `
+      <section class="card">
+        <span class="section-kicker">TESTGEN // ГЕНЕРАТОР ТЕСТОВ ДЛЯ СТРЕСС-ТЕСТИРОВАНИЯ</span>
+        <h2>Генератор входных данных</h2>
+        <p>Мгновенно создаёт массивы, перестановки, деревья (случайные, бамбук, звезда), связные графы, строки и запросы.</p>
+
+        <div class="tool-form-row">
+          <label class="tool-field">
+            <span>Тип теста</span>
+            <select id="tgType" class="tool-input">
+              <option value="array">Массив (N чисел в [L, R])</option>
+              <option value="perm">Перестановка 1..N</option>
+              <option value="tree_rand">Случайное дерево (N вершин)</option>
+              <option value="tree_line">Дерево-бамбук (крайний тест)</option>
+              <option value="tree_star">Дерево-звезда (крайний тест)</option>
+              <option value="graph">Связный граф (N вершин, M рёбер)</option>
+              <option value="string">Случайная строка</option>
+              <option value="queries">Массив + Q запросов [l, r]</option>
+            </select>
+          </label>
+          <label class="tool-field">
+            <span>N (размер)</span>
+            <input type="number" id="tgN" class="tool-input" value="10" min="1" max="5000">
+          </label>
+          <label class="tool-field">
+            <span>M / Q (рёбра или запросы)</span>
+            <input type="number" id="tgM" class="tool-input" value="15" min="1" max="10000">
+          </label>
+          <label class="tool-field">
+            <span>Мин (L)</span>
+            <input type="number" id="tgMin" class="tool-input" value="1">
+          </label>
+          <label class="tool-field">
+            <span>Макс (R)</span>
+            <input type="number" id="tgMax" class="tool-input" value="100">
+          </label>
+          <label class="tool-field">
+            <span>Seed</span>
+            <input type="number" id="tgSeed" class="tool-input" value="42">
+          </label>
+        </div>
+
+        <div class="search-row" style="margin: 0.9rem 0;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="tgWeighted" class="custom-checkbox">
+            <span>Веса на рёбрах</span>
+          </label>
+          <button type="button" id="tgGenBtn" class="btn btn-primary btn-sm">[ GENERATE ]</button>
+          <button type="button" id="tgRandSeedBtn" class="btn btn-sm">[ NEW SEED ]</button>
+          <button type="button" id="tgCopyBtn" class="btn btn-sm">[ COPY ]</button>
+          <button type="button" id="tgDlBtn" class="btn btn-sm">[ .TXT ]</button>
+        </div>
+
+        <textarea id="tgOutput" class="tool-textarea" rows="12" readonly></textarea>
+      </section>
+    `;
+
+    const typeEl = document.getElementById('tgType');
+    const nEl = document.getElementById('tgN');
+    const mEl = document.getElementById('tgM');
+    const minEl = document.getElementById('tgMin');
+    const maxEl = document.getElementById('tgMax');
+    const seedEl = document.getElementById('tgSeed');
+    const wEl = document.getElementById('tgWeighted');
+    const outEl = document.getElementById('tgOutput');
+    const copyBtn = document.getElementById('tgCopyBtn');
+
+    function mulberry32(a) {
+      return function () {
+        let t = (a += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function generate() {
+      const type = typeEl.value;
+      const n = Math.max(1, Math.min(5000, Number(nEl.value) || 10));
+      const m = Math.max(1, Math.min(10000, Number(mEl.value) || 10));
+      let lo = Number(minEl.value);
+      let hi = Number(maxEl.value);
+      if (!Number.isFinite(lo)) lo = 1;
+      if (!Number.isFinite(hi)) hi = 100;
+      if (lo > hi) [lo, hi] = [hi, lo];
+      const seed = Number(seedEl.value) || 1;
+      const rng = mulberry32(seed >>> 0);
+      const rint = (a, b) => a + Math.floor(rng() * (b - a + 1));
+      const weighted = wEl.checked;
+      const lines = [];
+
+      if (type === 'array') {
+        lines.push(String(n));
+        lines.push(Array.from({ length: n }, () => rint(lo, hi)).join(' '));
+      } else if (type === 'perm') {
+        const p = Array.from({ length: n }, (_, i) => i + 1);
+        for (let i = n - 1; i > 0; --i) {
+          const j = rint(0, i);
+          [p[i], p[j]] = [p[j], p[i]];
+        }
+        lines.push(String(n));
+        lines.push(p.join(' '));
+      } else if (type.startsWith('tree_')) {
+        lines.push(String(n));
+        for (let v = 2; v <= n; ++v) {
+          let p = 1;
+          if (type === 'tree_rand') p = rint(1, v - 1);
+          else if (type === 'tree_line') p = v - 1;
+          else p = 1;
+          lines.push(weighted ? `${p} ${v} ${rint(lo, hi)}` : `${p} ${v}`);
+        }
+      } else if (type === 'graph') {
+        const maxEdges = Math.floor((n * (n - 1)) / 2);
+        const targetM = Math.max(n - 1, Math.min(m, maxEdges));
+        const used = new Set();
+        const edges = [];
+        for (let v = 2; v <= n; ++v) {
+          const u = rint(1, v - 1);
+          used.add(`${u}:${v}`);
+          edges.push([u, v]);
+        }
+        let guard = 0;
+        while (edges.length < targetM && guard < targetM * 10) {
+          guard++;
+          let u = rint(1, n), v = rint(1, n);
+          if (u === v) continue;
+          if (u > v) [u, v] = [v, u];
+          const key = `${u}:${v}`;
+          if (!used.has(key)) {
+            used.add(key);
+            edges.push([u, v]);
+          }
+        }
+        lines.push(`${n} ${edges.length}`);
+        edges.forEach(([u, v]) => lines.push(weighted ? `${u} ${v} ${rint(lo, hi)}` : `${u} ${v}`));
+      } else if (type === 'string') {
+        const alpha = 'abcdefghijklmnopqrstuvwxyz';
+        const k = Math.max(2, Math.min(26, hi));
+        lines.push(String(n));
+        lines.push(Array.from({ length: n }, () => alpha[rint(0, k - 1)]).join(''));
+      } else if (type === 'queries') {
+        lines.push(`${n} ${m}`);
+        lines.push(Array.from({ length: n }, () => rint(lo, hi)).join(' '));
+        for (let i = 0; i < m; ++i) {
+          let l = rint(1, n), r = rint(1, n);
+          if (l > r) [l, r] = [r, l];
+          lines.push(`${l} ${r}`);
+        }
+      }
+
+      outEl.value = lines.join('\n');
+    }
+
+    document.getElementById('tgGenBtn').addEventListener('click', generate);
+    document.getElementById('tgRandSeedBtn').addEventListener('click', () => {
+      seedEl.value = Math.floor(Math.random() * 100000);
+      generate();
+    });
+    copyBtn.addEventListener('click', () => {
+      if (navigator.clipboard) navigator.clipboard.writeText(outEl.value).catch(() => {});
+      copyBtn.textContent = '[ COPIED ]';
+      setTimeout(() => { copyBtn.textContent = '[ COPY ]'; }, 1200);
+    });
+    document.getElementById('tgDlBtn').addEventListener('click', () => {
+      const blob = new Blob([outEl.value], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `test_${typeEl.value}_${seedEl.value}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    typeEl.addEventListener('change', generate);
+    generate();
+  }
+
+  /* ========================================================================
+     7. Interactive Segment Tree Canvas Visualizer
+     ======================================================================== */
+  function mountSegTreeVisualizer(container) {
+    container.innerHTML = `
+      <section class="card">
+        <span class="section-kicker">SEGTREE LAB // ВИЗУАЛИЗАЦИЯ ДЕРЕВА ОТРЕЗКОВ</span>
+        <h2>Интерактивное дерево отрезков (SUM / MIN / MAX / GCD)</h2>
+        <p>Смотрите, какие узлы дерева покрывают запрос целиком (белая заливка = $O(1)$), а через какие идёт спуск (белая рамка).</p>
+
+        <div class="tool-form-row">
+          <label class="tool-field" style="flex:2;">
+            <span>Массив (до 16 чисел через пробел)</span>
+            <input type="text" id="stArrInput" class="tool-input" value="3 1 4 1 5 9 2 6">
+          </label>
+          <label class="tool-field">
+            <span>Операция</span>
+            <select id="stOpSelect" class="tool-input">
+              <option value="sum" selected>SUM (Сумма)</option>
+              <option value="min">MIN (Минимум)</option>
+              <option value="max">MAX (Максимум)</option>
+              <option value="gcd">GCD (НОД)</option>
+            </select>
+          </label>
+          <label class="tool-field">
+            <span>Запрос L (0-ind)</span>
+            <input type="number" id="stLInput" class="tool-input" value="1" min="0">
+          </label>
+          <label class="tool-field">
+            <span>Запрос R (0-ind)</span>
+            <input type="number" id="stRInput" class="tool-input" value="6" min="0">
+          </label>
+        </div>
+
+        <div class="search-row" style="margin: 0.85rem 0;">
+          <button type="button" id="stQueryBtn" class="btn btn-primary btn-sm">[ ЗАПРОС [L, R] ]</button>
+          <label class="mono" style="font-size:0.78rem; color:var(--muted);">Обновить a[</label>
+          <input type="number" id="stUpdIdx" class="tool-input" style="width:68px;" value="3" min="0">
+          <label class="mono" style="font-size:0.78rem; color:var(--muted);">] =</label>
+          <input type="number" id="stUpdVal" class="tool-input" style="width:82px;" value="10">
+          <button type="button" id="stUpdBtn" class="btn btn-sm">[ UPDATE ]</button>
+        </div>
+
+        <canvas id="stCanvas" width="960" height="390" class="graph-canvas"></canvas>
+        <div id="stSummary" class="complexity-line" style="margin-top: 0.75rem; margin-bottom: 0;"></div>
+      </section>
+    `;
+
+    const arrInput = document.getElementById('stArrInput');
+    const opSelect = document.getElementById('stOpSelect');
+    const lInput = document.getElementById('stLInput');
+    const rInput = document.getElementById('stRInput');
+    const updIdxInput = document.getElementById('stUpdIdx');
+    const updValInput = document.getElementById('stUpdVal');
+    const canvas = document.getElementById('stCanvas');
+    const ctx = canvas.getContext('2d');
+    const summaryEl = document.getElementById('stSummary');
+
+    const gcdInt = (a, b) => {
+      a = Math.abs(a); b = Math.abs(b);
+      while (b) { const t = a % b; a = b; b = t; }
+      return a;
+    };
+
+    function combine(op, a, b) {
+      if (op === 'sum') return a + b;
+      if (op === 'min') return Math.min(a, b);
+      if (op === 'max') return Math.max(a, b);
+      return gcdInt(a, b);
+    }
+
+    function neutral(op) {
+      if (op === 'sum' || op === 'gcd') return 0;
+      if (op === 'min') return Infinity;
+      return -Infinity;
+    }
+
+    function parseArray() {
+      const nums = arrInput.value.trim().split(/[\s,]+/).map(Number).filter(Number.isFinite).slice(0, 16);
+      return nums.length ? nums : [1, 2, 3, 4];
+    }
+
+    function runAndDraw(highlightUpdateIdx = null) {
+      const a = parseArray();
+      const n = a.length;
+      const op = opSelect.value;
+      const ql = Math.max(0, Math.min(n - 1, Number(lInput.value) || 0));
+      const qr = Math.max(ql, Math.min(n - 1, Number(rInput.value) || 0));
+
+      const nodes = new Map();
+      let maxDepth = 0;
+
+      function build(v, l, r, depth) {
+        maxDepth = Math.max(maxDepth, depth);
+        if (l === r) {
+          nodes.set(v, { v, l, r, val: a[l], depth, state: 'idle' });
+          return a[l];
+        }
+        const m = Math.floor((l + r) / 2);
+        const lv = build(2 * v, l, m, depth + 1);
+        const rv = build(2 * v + 1, m + 1, r, depth + 1);
+        const val = combine(op, lv, rv);
+        nodes.set(v, { v, l, r, val, depth, state: 'idle' });
+        return val;
+      }
+      build(1, 0, n - 1, 0);
+
+      let ans = neutral(op);
+      let visitedCount = 0;
+      let takenCount = 0;
+
+      if (highlightUpdateIdx !== null) {
+        function markPath(v, l, r) {
+          const nd = nodes.get(v);
+          nd.state = (l === r) ? 'taken' : 'visit';
+          visitedCount++;
+          if (l === r) return;
+          const m = Math.floor((l + r) / 2);
+          if (highlightUpdateIdx <= m) markPath(2 * v, l, m);
+          else markPath(2 * v + 1, m + 1, r);
+        }
+        markPath(1, 0, n - 1);
+      } else {
+        function query(v, l, r) {
+          const nd = nodes.get(v);
+          visitedCount++;
+          if (qr < l || r < ql) return neutral(op);
+          if (ql <= l && r <= qr) {
+            nd.state = 'taken';
+            takenCount++;
+            return nd.val;
+          }
+          nd.state = 'visit';
+          const m = Math.floor((l + r) / 2);
+          return combine(op, query(2 * v, l, m), query(2 * v + 1, m + 1, r));
+        }
+        ans = query(1, 0, n - 1);
+      }
+
+      // Compute layout positions recursively
+      const pos = new Map();
+      const rowH = Math.min(82, (canvas.height - 60) / Math.max(1, maxDepth + 1));
+      function layout(v, xMin, xMax) {
+        const nd = nodes.get(v);
+        if (!nd) return;
+        const x = (xMin + xMax) / 2;
+        const y = 36 + nd.depth * rowH;
+        pos.set(v, { x, y });
+        if (nd.l < nd.r) {
+          const midX = (xMin + xMax) / 2;
+          layout(2 * v, xMin, midX);
+          layout(2 * v + 1, midX, xMax);
+        }
+      }
+      layout(1, 20, canvas.width - 20);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#0D0D0D';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Draw edges
+      for (const nd of nodes.values()) {
+        if (nd.l < nd.r) {
+          const p = pos.get(nd.v);
+          [2 * nd.v, 2 * nd.v + 1].forEach((ch) => {
+            const cp = pos.get(ch);
+            if (!cp) return;
+            const cnd = nodes.get(ch);
+            ctx.strokeStyle = cnd.state !== 'idle' ? '#FFFFFF' : '#333333';
+            ctx.lineWidth = cnd.state !== 'idle' ? 2 : 1.2;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(cp.x, cp.y);
+            ctx.stroke();
+          });
+        }
+      }
+
+      // Draw node boxes
+      const boxW = n > 10 ? 50 : 64;
+      const boxH = 36;
+      for (const nd of nodes.values()) {
+        const p = pos.get(nd.v);
+        ctx.fillStyle = nd.state === 'taken' ? '#FFFFFF' : (nd.state === 'visit' ? '#242424' : '#111111');
+        ctx.strokeStyle = nd.state !== 'idle' ? '#FFFFFF' : '#444444';
+        ctx.lineWidth = nd.state !== 'idle' ? 2 : 1;
+        ctx.fillRect(p.x - boxW / 2, p.y - boxH / 2, boxW, boxH);
+        ctx.strokeRect(p.x - boxW / 2, p.y - boxH / 2, boxW, boxH);
+
+        ctx.fillStyle = nd.state === 'taken' ? '#000000' : '#FFFFFF';
+        ctx.font = 'bold 13px JetBrains Mono, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(nd.val), p.x, p.y - 5);
+
+        ctx.fillStyle = nd.state === 'taken' ? '#333333' : '#888888';
+        ctx.font = '10px JetBrains Mono, monospace';
+        ctx.fillText(`[${nd.l},${nd.r}]`, p.x, p.y + 10);
+      }
+
+      if (highlightUpdateIdx !== null) {
+        summaryEl.textContent = `UPDATE a[${highlightUpdateIdx}] = ${a[highlightUpdateIdx]} | Обновлено узлов по пути к корню: ${visitedCount} (O(log N))`;
+      } else {
+        summaryEl.textContent = `${op.toUpperCase()}([${ql}, ${qr}]) = ${ans} | Посещено узлов: ${visitedCount}, взято целиком (белые): ${takenCount}`;
+      }
+    }
+
+    document.getElementById('stQueryBtn').addEventListener('click', () => runAndDraw(null));
+    opSelect.addEventListener('change', () => runAndDraw(null));
+    document.getElementById('stUpdBtn').addEventListener('click', () => {
+      const a = parseArray();
+      const idx = Math.max(0, Math.min(a.length - 1, Number(updIdxInput.value) || 0));
+      const val = Number(updValInput.value) || 0;
+      a[idx] = val;
+      arrInput.value = a.join(' ');
+      runAndDraw(idx);
+    });
+
+    runAndDraw(null);
+  }
+
+  /* ========================================================================
+     8. Virtual Contest / Mashup Builder
+     ======================================================================== */
+  function mountMashupTool(container) {
+    const MASHUP_KEY = 'cpt.mashup.v1';
+
+    function loadMashup() {
+      try { return JSON.parse(localStorage.getItem(MASHUP_KEY) || 'null'); } catch (_) { return null; }
+    }
+    function saveMashup(m) {
+      try { localStorage.setItem(MASHUP_KEY, JSON.stringify(m)); } catch (_) {}
+    }
+
+    function pickRandom(pool, count, used) {
+      const copy = pool.filter((p) => !used.has(p.id));
+      for (let i = copy.length - 1; i > 0; --i) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      const chosen = copy.slice(0, count);
+      chosen.forEach((p) => used.add(p.id));
+      return chosen;
+    }
+
+    function buildMashup(preset) {
+      const problems = window.CP_DATA.problems || [];
+      let solvedSet = new Set();
+      try { solvedSet = new Set(JSON.parse(localStorage.getItem('cpt.solved.v1') || '[]')); } catch (_) {}
+
+      const easy = problems.filter((p) => p.difficulty === 'Easy');
+      const med = problems.filter((p) => p.difficulty === 'Medium');
+      const hard = problems.filter((p) => p.difficulty === 'Hard');
+
+      // Prefer unsolved first
+      const sortUnsolved = (arr) => arr.slice().sort((a, b) => Number(solvedSet.has(a.id)) - Number(solvedSet.has(b.id)));
+      const used = new Set();
+      let selected = [];
+      let duration = 7200;
+      let title = 'Codeforces Div.3 Mashup';
+
+      if (preset === 'div3') {
+        title = 'Codeforces Div.3 Mashup (2:00)';
+        duration = 7200;
+        selected = [...pickRandom(sortUnsolved(easy), 2, used), ...pickRandom(sortUnsolved(med), 2, used)];
+      } else if (preset === 'vsosh') {
+        title = 'Тренировка ВсОШ Регион (3:00)';
+        duration = 10800;
+        selected = [...pickRandom(sortUnsolved(easy), 1, used), ...pickRandom(sortUnsolved(med), 2, used), ...pickRandom(sortUnsolved(hard), 1, used)];
+      } else if (preset === 'icpc') {
+        title = 'Командный тур ICPC (5:00)';
+        duration = 18000;
+        selected = [...pickRandom(sortUnsolved(easy), 1, used), ...pickRandom(sortUnsolved(med), 2, used), ...pickRandom(sortUnsolved(hard), 2, used)];
+      } else {
+        title = 'Hardcore IOI Тур (5:00)';
+        duration = 18000;
+        selected = pickRandom(sortUnsolved(hard), 3, used);
+      }
+
+      const mashup = {
+        title,
+        startedAt: Date.now(),
+        durationSec: duration,
+        items: selected.map((p, i) => ({
+          letter: String.fromCharCode(65 + i),
+          id: p.id,
+          acAt: null
+        }))
+      };
+      saveMashup(mashup);
+      setTimerPreset(duration);
+      startTimer();
+      render();
+    }
+
+    function render() {
+      const m = loadMashup();
+      const probMap = new Map((window.CP_DATA.problems || []).map((p) => [p.id, p]));
+
+      container.innerHTML = `
+        <section class="card">
+          <span class="section-kicker">MASHUP // ГЕНЕРАТОР ВИРТУАЛЬНОГО КОНТЕСТА</span>
+          <h2>Собери тренировочный тур</h2>
+          <p>Случайный сбалансированный набор задач из архива + автоматический запуск таймера в шапке и локальный скорборд.</p>
+
+          <div class="search-row" style="margin-bottom: 1.25rem;">
+            <button type="button" class="btn btn-primary btn-sm js-mashup-build" data-preset="div3">Div.3 (4 задачи · 2:00)</button>
+            <button type="button" class="btn btn-sm js-mashup-build" data-preset="vsosh">ВсОШ (4 задачи · 3:00)</button>
+            <button type="button" class="btn btn-sm js-mashup-build" data-preset="icpc">ICPC (5 задач · 5:00)</button>
+            <button type="button" class="btn btn-sm js-mashup-build" data-preset="ioi">IOI Hardcore (3 Hard · 5:00)</button>
+          </div>
+
+          ${!m ? `
+            <div class="empty-state">
+              <p>Активного виртуального тура пока нет. Выберите формат выше, чтобы начать.</p>
+            </div>
+          ` : (() => {
+            const acCount = m.items.filter((x) => x.acAt !== null).length;
+            const penaltyMin = m.items.reduce((acc, x) => acc + (x.acAt !== null ? Math.floor((x.acAt - m.startedAt) / 60000) : 0), 0);
+            return `
+              <div class="complexity-line">
+                ТУР: ${m.title} | СДАНО: ${acCount} / ${m.items.length} | ШТРАФ ICPC: ${penaltyMin} мин
+              </div>
+              <div class="problems-list">
+                ${m.items.map((it, idx) => {
+                  const p = probMap.get(it.id);
+                  if (!p) return '';
+                  const ac = it.acAt !== null;
+                  const mins = ac ? Math.max(0, Math.floor((it.acAt - m.startedAt) / 60000)) : null;
+                  return `
+                    <div class="problem-row ${ac ? 'is-solved' : ''}">
+                      <span class="badge ${ac ? 'badge-hard' : 'badge-easy'}">${it.letter}</span>
+                      <div class="problem-row-main">
+                        <a href="#/problem/${encodeURIComponent(p.id)}" class="problem-link">${p.title}</a>
+                        <div class="problem-origin">${p.olympiad} · ${p.topic} · ${p.difficulty}</div>
+                      </div>
+                      <div class="problem-row-meta">
+                        ${ac ? `<span class="meta-pill">AC (+${mins}м)</span>` : ''}
+                        <button type="button" class="btn btn-sm js-mashup-ac" data-idx="${idx}">
+                          ${ac ? '[ СНЯТЬ AC ]' : '[ СДАЛ AC ]'}
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `;
+          })()}
+        </section>
+      `;
+
+      container.querySelectorAll('.js-mashup-build').forEach((btn) => {
+        btn.addEventListener('click', () => buildMashup(btn.dataset.preset));
+      });
+      container.querySelectorAll('.js-mashup-ac').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cur = loadMashup();
+          if (!cur) return;
+          const item = cur.items[Number(btn.dataset.idx)];
+          item.acAt = item.acAt ? null : Date.now();
+          saveMashup(cur);
+          render();
+        });
+      });
+    }
+
+    render();
+  }
+
+  /* ========================================================================
      Main Tools View Entrypoint
      ======================================================================== */
   let activeToolTab = 'complexity';
@@ -943,7 +1495,7 @@
       appEl.innerHTML = `
         <div class="section-head">
           <div>
-            <span class="section-kicker">WORKBENCH // ИНТЕРАКТИВНЫЕ ИНСТРУМЕНТЫ</span>
+            <span class="section-kicker">WORKBENCH // ИНТЕРАКТИВНЫЕ ИНСТРУМЕНТЫ (8 ЛАБОРАТОРИЙ)</span>
             <h1>Инструменты и тренажёры олимпиадника</h1>
           </div>
         </div>
@@ -952,8 +1504,11 @@
           <button type="button" class="chip ${activeToolTab === 'complexity' ? 'active' : ''}" data-tab="complexity">01 / Асимптотика и Память</button>
           <button type="button" class="chip ${activeToolTab === 'bitwise' ? 'active' : ''}" data-tab="bitwise">02 / Битовая лаборатория</button>
           <button type="button" class="chip ${activeToolTab === 'graph' ? 'active' : ''}" data-tab="graph">03 / Визуализатор графов</button>
-          <button type="button" class="chip ${activeToolTab === 'quiz' ? 'active' : ''}" data-tab="quiz">04 / CP//QUIZ (${(window.CP_DATA.quiz || []).length})</button>
-          <button type="button" class="chip ${activeToolTab === 'timer' ? 'active' : ''}" data-tab="timer">05 / Таймер контеста</button>
+          <button type="button" class="chip ${activeToolTab === 'segtree' ? 'active' : ''}" data-tab="segtree">04 / Дерево отрезков</button>
+          <button type="button" class="chip ${activeToolTab === 'testgen' ? 'active' : ''}" data-tab="testgen">05 / Генератор тестов</button>
+          <button type="button" class="chip ${activeToolTab === 'mashup' ? 'active' : ''}" data-tab="mashup">06 / Виртуальный контест</button>
+          <button type="button" class="chip ${activeToolTab === 'quiz' ? 'active' : ''}" data-tab="quiz">07 / CP//QUIZ (${(window.CP_DATA.quiz || []).length})</button>
+          <button type="button" class="chip ${activeToolTab === 'timer' ? 'active' : ''}" data-tab="timer">08 / Таймер контеста</button>
         </div>
 
         <div id="toolStage"></div>
@@ -969,6 +1524,9 @@
         if (tab === 'complexity') mountComplexityTool(stage);
         else if (tab === 'bitwise') mountBitwiseTool(stage);
         else if (tab === 'graph') mountGraphVisualizer(stage);
+        else if (tab === 'segtree') mountSegTreeVisualizer(stage);
+        else if (tab === 'testgen') mountTestGenTool(stage);
+        else if (tab === 'mashup') mountMashupTool(stage);
         else if (tab === 'quiz') mountQuizTool(stage);
         else if (tab === 'timer') mountTimerTool(stage);
       }

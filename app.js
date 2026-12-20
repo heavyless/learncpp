@@ -5,6 +5,7 @@
   const BOOKMARKS_KEY = 'cpt.bookmarks.v1';
   const USER_NOTES_KEY = 'cpt.userNotes.v1';
   const ROADMAP_KEY = 'cpt.roadmap.v1';
+  const ACTIVITY_KEY = 'cpt.activity.v1';
   const QUIZ_BEST_KEY = 'cpt.quizBest.v1';
 
   const DATA = window.CP_DATA;
@@ -21,6 +22,8 @@
   const termFilterState = { search: '', category: 'Все' };
   const archiveFilterState = { search: '', category: 'Все' };
   const noteFilterState = { search: '', topic: 'Все' };
+  const templateFilterState = { search: '', lang: 'all' };
+  const langsViewState = { activeLang: 'cpp', leftLang: 'cpp', rightLang: 'python' };
 
   const appEl = document.getElementById('app');
   const mainNav = document.getElementById('mainNav');
@@ -52,14 +55,44 @@
   let bookmarkSet = new Set(Array.isArray(loadJson(BOOKMARKS_KEY, [])) ? loadJson(BOOKMARKS_KEY, []) : []);
   let userNotesMap = loadJson(USER_NOTES_KEY, {}) || {};
   let roadmapSet = new Set(Array.isArray(loadJson(ROADMAP_KEY, [])) ? loadJson(ROADMAP_KEY, []) : []);
+  let activityMap = loadJson(ACTIVITY_KEY, {}) || {};
 
   const isSolved = (id) => solvedSet.has(id);
   const isBookmarked = (id) => bookmarkSet.has(id);
 
+  function todayKey() {
+    const d = new Date();
+    const pad = (x) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function recordActivity(delta) {
+    const key = todayKey();
+    activityMap[key] = Math.max(0, (activityMap[key] || 0) + delta);
+    if (activityMap[key] === 0) delete activityMap[key];
+    saveJson(ACTIVITY_KEY, activityMap);
+  }
+
+  function computeStreak() {
+    let streak = 0;
+    const d = new Date();
+    const pad = (x) => String(x).padStart(2, '0');
+    const fmt = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+    if (!activityMap[fmt(d)]) d.setDate(d.getDate() - 1);
+    while (activityMap[fmt(d)] > 0) {
+      streak++;
+      d.setDate(d.getDate() - 1);
+    }
+    return streak;
+  }
+
   function toggleSolved(id, checked) {
+    const was = solvedSet.has(id);
     if (checked) solvedSet.add(id);
     else solvedSet.delete(id);
     saveJson(STORAGE_KEY, Array.from(solvedSet));
+    if (checked && !was) recordActivity(1);
+    else if (!checked && was) recordActivity(-1);
   }
 
   function toggleBookmark(id) {
@@ -90,6 +123,7 @@
       bookmarks: Array.from(bookmarkSet),
       userNotes: userNotesMap,
       roadmap: Array.from(roadmapSet),
+      activity: activityMap,
       quizBest: Number(localStorage.getItem(QUIZ_BEST_KEY)) || 0
     };
     downloadFile('cp-terminal-backup.json', JSON.stringify(payload, null, 2), 'application/json');
@@ -115,6 +149,10 @@
         if (Array.isArray(parsed.roadmap)) {
           roadmapSet = new Set(parsed.roadmap);
           saveJson(ROADMAP_KEY, Array.from(roadmapSet));
+        }
+        if (parsed.activity && typeof parsed.activity === 'object') {
+          activityMap = parsed.activity;
+          saveJson(ACTIVITY_KEY, activityMap);
         }
         if (typeof parsed.quizBest === 'number') {
           try { localStorage.setItem(QUIZ_BEST_KEY, String(parsed.quizBest)); } catch (_) {}
@@ -191,7 +229,17 @@
     document.body.removeChild(ta);
   }
 
+  const LANG_META = {
+    cpp: { label: 'C++20', ext: '.cpp', hljs: 'cpp' },
+    python: { label: 'PYTHON 3', ext: '.py', hljs: 'python' },
+    rust: { label: 'RUST', ext: '.rs', hljs: 'rust' },
+    java: { label: 'JAVA 21', ext: '.java', hljs: 'java' },
+    go: { label: 'GO', ext: '.go', hljs: 'go' },
+    bash: { label: 'SHELL', ext: '.sh', hljs: 'plaintext' }
+  };
+
   function createCodeBlock(codeStr, lang = 'cpp', filename = null) {
+    const meta = LANG_META[lang] || LANG_META.cpp;
     const wrapper = document.createElement('div');
     wrapper.className = 'code-wrapper';
 
@@ -199,16 +247,16 @@
     bar.className = 'code-wrapper-bar';
 
     const label = document.createElement('span');
-    label.textContent = lang === 'bash' ? 'SHELL' : 'C++20';
+    label.textContent = meta.label;
 
     const actions = document.createElement('div');
     actions.className = 'code-bar-actions';
 
-    if (lang !== 'bash' && filename) {
+    if (filename) {
       const dlBtn = document.createElement('button');
       dlBtn.type = 'button';
       dlBtn.className = 'btn btn-sm';
-      dlBtn.textContent = '[ .CPP ]';
+      dlBtn.textContent = `[ ${meta.ext.toUpperCase()} ]`;
       dlBtn.title = `Скачать ${filename}`;
       dlBtn.addEventListener('click', () => downloadFile(filename, codeStr));
       actions.appendChild(dlBtn);
@@ -226,7 +274,7 @@
 
     const pre = document.createElement('pre');
     const code = document.createElement('code');
-    code.className = lang === 'bash' ? 'language-plaintext' : 'language-cpp';
+    code.className = `language-${meta.hljs}`;
     code.textContent = codeStr;
     pre.appendChild(code);
 
@@ -244,7 +292,7 @@
     if (window.hljs) {
       root.querySelectorAll('pre > code').forEach((codeEl) => {
         if (codeEl.dataset.highlighted === 'yes') return;
-        if (codeEl.classList.contains('language-cpp')) {
+        if (!codeEl.classList.contains('language-plaintext')) {
           window.hljs.highlightElement(codeEl);
         }
         codeEl.dataset.highlighted = 'yes';
@@ -319,17 +367,30 @@
       search: `${a.name} ${a.category} ${a.description}`.toLowerCase(),
       action: () => window.open(a.url, '_blank', 'noopener,noreferrer')
     }));
+    (DATA.languages || []).forEach((lg) => items.push({
+      kind: 'ЯЗЫК',
+      title: lg.name,
+      sub: `${lg.speed} · ${lg.olympiads}`,
+      search: `${lg.name} ${lg.id} язык программирования langs`.toLowerCase(),
+      action: () => {
+        langsViewState.activeLang = lg.id;
+        window.location.hash = '#/langs';
+      }
+    }));
     [
       { t: 'Калькулятор асимптотики и памяти', tab: 'complexity' },
       { t: 'Битовая лаборатория (Bitmask Lab)', tab: 'bitwise' },
       { t: 'Визуализатор графов (BFS / DFS / Дейкстра)', tab: 'graph' },
+      { t: 'Визуализатор Дерева отрезков (SUM/MIN/MAX/GCD)', tab: 'segtree' },
+      { t: 'Генератор тестов (Test Case Generator)', tab: 'testgen' },
+      { t: 'Виртуальный контест (Mashup Builder)', tab: 'mashup' },
       { t: 'CP//QUIZ — Тренажёр знаний', tab: 'quiz' },
       { t: 'Таймер контеста (CF / ICPC / ВсОШ)', tab: 'timer' }
     ].forEach((tool) => items.push({
       kind: 'ИНСТРУМЕНТ',
       title: tool.t,
       sub: '~/tools',
-      search: `${tool.t} tools инструмент визуализатор квиз таймер`.toLowerCase(),
+      search: `${tool.t} tools инструмент визуализатор квиз таймер генератор контест`.toLowerCase(),
       action: () => { window.location.hash = `#/tools/${tool.tab}`; }
     }));
     cmdIndex = items;
@@ -412,13 +473,39 @@
     });
   }
 
+  let pendingG = false;
+  let pendingGTimer = null;
+
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       if (cmdOverlay && !cmdOverlay.hidden) closeCmdPalette();
       else openCmdPalette();
-    } else if (e.key === 'Escape' && cmdOverlay && !cmdOverlay.hidden) {
-      closeCmdPalette();
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (cmdOverlay && !cmdOverlay.hidden) closeCmdPalette();
+      else if (document.body.classList.contains('focus-mode')) document.body.classList.remove('focus-mode');
+      return;
+    }
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (cmdOverlay && !cmdOverlay.hidden) return;
+
+    const k = e.key.toLowerCase();
+    if (pendingG) {
+      pendingG = false;
+      clearTimeout(pendingGTimer);
+      const map = { h: '#/', p: '#/problems', n: '#/notes', l: '#/langs', r: '#/terms', a: '#/archives', m: '#/templates', t: '#/tools' };
+      if (map[k]) {
+        e.preventDefault();
+        window.location.hash = map[k];
+      }
+      return;
+    }
+    if (k === 'g') {
+      pendingG = true;
+      pendingGTimer = setTimeout(() => { pendingG = false; }, 800);
     }
   });
 
@@ -460,6 +547,42 @@
     const totalTerms = DATA.terms.length;
     const totalArchives = DATA.archives.length;
     const totalTemplates = DATA.templates.length;
+    const totalLangs = (DATA.languages || []).length;
+    const streak = computeStreak();
+
+    function buildHeatmapHtml() {
+      const cells = [];
+      const pad = (x) => String(x).padStart(2, '0');
+      const now = new Date();
+      let totalLast16w = 0;
+      for (let i = 111; i >= 0; --i) {
+        const dt = new Date(now);
+        dt.setDate(now.getDate() - i);
+        const key = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+        const cnt = activityMap[key] || 0;
+        totalLast16w += cnt;
+        const lvl = cnt === 0 ? 0 : cnt === 1 ? 1 : cnt <= 2 ? 2 : cnt <= 4 ? 3 : 4;
+        cells.push(`<div class="hm-cell hm-${lvl}" title="${key}: ${cnt} задач(и)"></div>`);
+      }
+      return `
+        <section class="heatmap-card" aria-label="Календарь активности">
+          <div class="heatmap-head">
+            <span class="mono" style="color:var(--heading); font-size:0.88rem;">ACTIVITY // ПОСЛЕДНИЕ 16 НЕДЕЛЬ (${totalLast16w} РЕШЕНИЙ)</span>
+            <span class="mono" style="font-size:0.82rem; color:var(--heading);">STREAK: ${streak} ДН.</span>
+          </div>
+          <div class="heatmap-grid">${cells.join('')}</div>
+          <div class="heatmap-legend">
+            <span>Меньше</span>
+            <span class="hm-cell"></span>
+            <span class="hm-cell hm-1"></span>
+            <span class="hm-cell hm-2"></span>
+            <span class="hm-cell hm-3"></span>
+            <span class="hm-cell hm-4"></span>
+            <span>Больше · Шорткаты: Ctrl+K, g+p, g+n, g+l, g+t</span>
+          </div>
+        </section>
+      `;
+    }
 
     appEl.innerHTML = `
       <section class="hero-terminal">
@@ -497,9 +620,10 @@
           <div class="search-row">
             <a href="#/problems" class="btn btn-primary">Архив задач (${totalProblems}) →</a>
             <a href="#/notes" class="btn">Конспекты (${totalNotes})</a>
+            <a href="#/langs" class="btn">ЯП (${totalLangs})</a>
             <a href="#/terms" class="btn">Термины (${totalTerms})</a>
-            <a href="#/archives" class="btn">Архивы (${totalArchives})</a>
-            <a href="#/tools" class="btn">Тренажёры</a>
+            <a href="#/archives" class="btn">Ресурсы (${totalArchives})</a>
+            <a href="#/tools" class="btn">8 Тренажёров</a>
           </div>
         </div>
       </section>
@@ -514,21 +638,23 @@
           <div class="stat-label">Конспектов теории</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-value">${totalTerms}</div>
-          <div class="stat-label">Терминов в словаре</div>
+          <div class="stat-value">${totalLangs} ЯП</div>
+          <div class="stat-label">C++ · Py · Rs · Java · Go</div>
         </div>
         <div class="stat-cell">
           <div class="stat-value">${totalArchives}</div>
-          <div class="stat-label">Проверенных архивов</div>
+          <div class="stat-label">Проверенных ресурсов</div>
         </div>
       </section>
+
+      ${buildHeatmapHtml()}
 
       <section class="nav-cards-grid" aria-label="Разделы сайта">
         <a href="#/problems" class="nav-card">
           <div>
             <div class="nav-card-cmd">./problems --archive</div>
             <h3>Архив задач (${totalProblems})</h3>
-            <p>Задачи IOI, ICPC, ВсОШ и Codeforces с фильтрами, случайной задачей, закладками, личными заметками и кодом C++20.</p>
+            <p>Задачи IOI, ICPC, ВсОШ и Codeforces с решениями на C++20, Python 3 и Rust, закладками и личными заметками.</p>
           </div>
           <span class="nav-card-cta">Перейти к задачам →</span>
         </a>
@@ -540,35 +666,35 @@
           </div>
           <span class="nav-card-cta">Открыть теорию →</span>
         </a>
+        <a href="#/langs" class="nav-card">
+          <div>
+            <div class="nav-card-cmd">./langs --rosetta</div>
+            <h3>Языки программирования (${totalLangs})</h3>
+            <p>Сравнение C++20, Python 3/PyPy3, Rust, Java 21 и Go + интерактивный переводчик синтаксиса бок о бок.</p>
+          </div>
+          <span class="nav-card-cta">Открыть гид по ЯП →</span>
+        </a>
         <a href="#/tools" class="nav-card">
           <div>
             <div class="nav-card-cmd">./tools --workbench</div>
-            <h3>Инструменты и тренажёры</h3>
-            <p>Калькулятор асимптотики/памяти, битовая лаборатория, визуализатор BFS/DFS/Дейкстры, CP//QUIZ и таймер.</p>
+            <h3>8 интерактивных тренажёров</h3>
+            <p>TL/ML калькулятор, Bitwise Lab, визуализаторы графов и SegTree, генератор тестов, виртуальный тур, Quiz и таймер.</p>
           </div>
           <span class="nav-card-cta">Открыть инструменты →</span>
-        </a>
-        <a href="#/terms" class="nav-card">
-          <div>
-            <div class="nav-card-cmd">./terms --glossary</div>
-            <h3>Глоссарий терминов (${totalTerms})</h3>
-            <p>100 терминов олимпиадника: вердикты, асимптотика, структуры данных, графы, оптимизации ДП и геометрия.</p>
-          </div>
-          <span class="nav-card-cta">Открыть словарь →</span>
         </a>
         <a href="#/archives" class="nav-card">
           <div>
             <div class="nav-card-cmd">./archives --verified</div>
-            <h3>Внешние архивы (${totalArchives})</h3>
-            <p>Проверенный каталог из 66 онлайн-судей, официальных архивов IOI/ICPC/ВсОШ, учебников, книг и инструментов.</p>
+            <h3>База ресурсов (${totalArchives})</h3>
+            <p>100 проверенных онлайн-судей, официальных архивов, книг, документаций ЯП, GitHub-библиотек и YouTube-каналов.</p>
           </div>
-          <span class="nav-card-cta">Смотреть источники →</span>
+          <span class="nav-card-cta">Смотреть ресурсы →</span>
         </a>
         <a href="#/templates" class="nav-card">
           <div>
-            <div class="nav-card-cmd">./templates --cpp20</div>
-            <h3>Шпаргалки и шаблоны (${totalTemplates})</h3>
-            <p>18 готовых шаблонов C++20 (от стартового кода до Диница, LCA, Lazy SegTree, Миллера–Рабина) со скачиванием .cpp.</p>
+            <div class="nav-card-cmd">./templates --multi-lang</div>
+            <h3>Шаблоны на 5 ЯП (${totalTemplates})</h3>
+            <p>Готовые боевые шаблоны на C++20, Python 3, Rust, Java 21, Go и Bash с копированием и скачиванием исходника.</p>
           </div>
           <span class="nav-card-cta">Скопировать код →</span>
         </a>
@@ -891,6 +1017,7 @@
       <div class="breadcrumb-bar">
         <a href="#/problems" class="btn">← Назад к архиву</a>
         <div class="search-row">
+          <button type="button" id="focusModeBtn" class="btn">[ FOCUS ]</button>
           <button type="button" id="detailBmBtn" class="btn ${bm ? 'btn-primary' : ''}">${bm ? '★ В ИЗБРАННОМ' : '☆ В ИЗБРАННОЕ'}</button>
           ${problem.url ? `<a href="${escapeHtml(problem.url)}" target="_blank" rel="noopener noreferrer" class="btn">Оригинал задачи ↗</a>` : ''}
         </div>
@@ -954,7 +1081,7 @@
       </details>
 
       <details class="spoiler-block" id="solutionCodeSpoiler">
-        <summary>Эталонное решение C++20</summary>
+        <summary>Эталонное решение${problem.solutions ? ' (C++20 / ' + Object.keys(problem.solutions).map((k) => (LANG_META[k] ? LANG_META[k].label : k)).join(' / ') + ')' : ' C++20'}</summary>
         <div class="spoiler-body" id="solutionCodeContainer"></div>
       </details>
 
@@ -1010,8 +1137,45 @@
       examplesList.appendChild(pair);
     });
 
+    const focusBtn = document.getElementById('focusModeBtn');
+    if (focusBtn) {
+      focusBtn.addEventListener('click', () => {
+        const active = document.body.classList.toggle('focus-mode');
+        focusBtn.textContent = active ? '[ EXIT FOCUS ]' : '[ FOCUS ]';
+      });
+    }
+
     const solContainer = document.getElementById('solutionCodeContainer');
-    solContainer.appendChild(createCodeBlock(problem.code, 'cpp', `${problem.id}.cpp`));
+    const availableLangs = [{ id: 'cpp', code: problem.code }];
+    if (problem.solutions) {
+      Object.entries(problem.solutions).forEach(([langId, code]) => {
+        availableLangs.push({ id: langId, code });
+      });
+    }
+
+    function renderSolutionLang(langId) {
+      solContainer.innerHTML = '';
+      if (availableLangs.length > 1) {
+        const tabs = document.createElement('div');
+        tabs.className = 'sol-lang-tabs';
+        availableLangs.forEach((item) => {
+          const meta = LANG_META[item.id] || LANG_META.cpp;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `chip ${item.id === langId ? 'active' : ''}`;
+          b.textContent = meta.label;
+          b.addEventListener('click', () => renderSolutionLang(item.id));
+          tabs.appendChild(b);
+        });
+        solContainer.appendChild(tabs);
+      }
+      const chosen = availableLangs.find((x) => x.id === langId) || availableLangs[0];
+      const meta = LANG_META[chosen.id] || LANG_META.cpp;
+      solContainer.appendChild(createCodeBlock(chosen.code, chosen.id, `${problem.id}${meta.ext}`));
+      enhance(solContainer);
+    }
+
+    renderSolutionLang('cpp');
   }
 
   function createExampleBox(title, content) {
@@ -1164,6 +1328,7 @@
     appEl.innerHTML = `
       <div class="breadcrumb-bar">
         <a href="#/notes" class="btn">← Все конспекты</a>
+        <button type="button" id="noteFocusBtn" class="btn">[ FOCUS ]</button>
       </div>
 
       <header class="problem-header-card">
@@ -1248,6 +1413,14 @@
         </div>
       `;
       articleBody.appendChild(relSec);
+    }
+
+    const noteFocusBtn = document.getElementById('noteFocusBtn');
+    if (noteFocusBtn) {
+      noteFocusBtn.addEventListener('click', () => {
+        const active = document.body.classList.toggle('focus-mode');
+        noteFocusBtn.textContent = active ? '[ EXIT FOCUS ]' : '[ FOCUS ]';
+      });
     }
 
     appEl.querySelectorAll('.toc-btn').forEach((btn) => {
@@ -1461,41 +1634,225 @@
     updateArchivesList();
   }
 
-  function renderTemplates() {
-    document.title = 'Шпаргалки и шаблоны C++ — CP//TERMINAL';
-    setActiveNav('templates');
+  function renderLangs() {
+    document.title = 'Языки программирования — CP//TERMINAL';
+    setActiveNav('langs');
+
+    const langs = DATA.languages || [];
+    const matrix = DATA.syntaxMatrix || [];
 
     appEl.innerHTML = `
       <div class="section-head">
         <div>
-          <span class="section-kicker">TEMPLATES // ШПАРГАЛКИ C++20</span>
+          <span class="section-kicker">LANGUAGES // ГИД ПО ОЛИМПИАДНЫМ ЯП</span>
+          <h1>Языки программирования (${langs.length})</h1>
+        </div>
+      </div>
+
+      <div class="tools-tabs" id="langProfileTabs">
+        ${langs.map((lg) => `
+          <button type="button" class="chip ${langsViewState.activeLang === lg.id ? 'active' : ''}" data-lang="${escapeHtml(lg.id)}">${escapeHtml(lg.name)}</button>
+        `).join('')}
+      </div>
+
+      <section id="langProfileStage" class="card" style="margin-bottom: 2rem;"></section>
+
+      <section>
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">ROSETTA STONE // СРАВНИТЕЛЬ СИНТАКСИСА</span>
+            <h2>Эквиваленты структур данных и идиом бок о бок</h2>
+          </div>
+          <div class="search-row">
+            <select id="rosettaLeft" class="tool-input" style="width:auto;">
+              ${langs.map((lg) => `<option value="${lg.id}" ${langsViewState.leftLang === lg.id ? 'selected' : ''}>${escapeHtml(lg.name)}</option>`).join('')}
+            </select>
+            <span class="mono">↔</span>
+            <select id="rosettaRight" class="tool-input" style="width:auto;">
+              ${langs.map((lg) => `<option value="${lg.id}" ${langsViewState.rightLang === lg.id ? 'selected' : ''}>${escapeHtml(lg.name)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div id="rosettaStage"></div>
+      </section>
+    `;
+
+    const profileStage = document.getElementById('langProfileStage');
+    const rosettaStage = document.getElementById('rosettaStage');
+    const leftSel = document.getElementById('rosettaLeft');
+    const rightSel = document.getElementById('rosettaRight');
+
+    function drawProfile(langId) {
+      langsViewState.activeLang = langId;
+      appEl.querySelectorAll('#langProfileTabs .chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.lang === langId);
+      });
+      const lg = langs.find((x) => x.id === langId) || langs[0];
+      if (!lg) return;
+      profileStage.innerHTML = `
+        <div class="problem-meta-row" style="margin-top:0;">
+          <span class="badge badge-hard">${escapeHtml(lg.name)}</span>
+          <span class="meta-pill">Скорость: ${escapeHtml(lg.speed)}</span>
+        </div>
+        <p style="margin-bottom:0.5rem;"><strong>Где применяется:</strong> ${escapeHtml(lg.olympiads)}</p>
+        <div class="complexity-line" style="margin-bottom:1rem;">Команда сборки/запуска: <code>${escapeHtml(lg.compileCmd)}</code></div>
+
+        <div class="lang-pros-cons">
+          <div class="lang-box">
+            <h3>[+] Преимущества</h3>
+            <ul>${lg.pros.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+          </div>
+          <div class="lang-box">
+            <h3>[-] Подводные камни</h3>
+            <ul>${lg.cons.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+          </div>
+        </div>
+
+        <h3 style="margin-top:1rem;">Базовый шаблон ввода/вывода</h3>
+        <div id="langStarterWrap"></div>
+      `;
+      const starterWrap = document.getElementById('langStarterWrap');
+      starterWrap.appendChild(createCodeBlock(lg.starterCode, lg.id, `starter${lg.ext}`));
+      enhance(profileStage);
+    }
+
+    function drawRosetta() {
+      const l = langsViewState.leftLang;
+      const r = langsViewState.rightLang;
+      rosettaStage.innerHTML = '';
+      matrix.forEach((row) => {
+        const card = document.createElement('article');
+        card.className = 'rosetta-row';
+        const h3 = document.createElement('h3');
+        h3.textContent = row.title;
+        card.appendChild(h3);
+
+        const pair = document.createElement('div');
+        pair.className = 'rosetta-pair';
+        pair.appendChild(createCodeBlock(row[l] || '', l));
+        pair.appendChild(createCodeBlock(row[r] || '', r));
+        card.appendChild(pair);
+        rosettaStage.appendChild(card);
+      });
+      enhance(rosettaStage);
+    }
+
+    appEl.querySelectorAll('#langProfileTabs .chip').forEach((btn) => {
+      btn.addEventListener('click', () => drawProfile(btn.dataset.lang));
+    });
+    leftSel.addEventListener('change', () => { langsViewState.leftLang = leftSel.value; drawRosetta(); });
+    rightSel.addEventListener('change', () => { langsViewState.rightLang = rightSel.value; drawRosetta(); });
+
+    drawProfile(langsViewState.activeLang);
+    drawRosetta();
+  }
+
+  function renderTemplates() {
+    document.title = 'Шпаргалки и шаблоны на 5 ЯП — CP//TERMINAL';
+    setActiveNav('templates');
+
+    const filters = DATA.langFilters || [{ id: 'all', label: 'Все' }];
+
+    appEl.innerHTML = `
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">TEMPLATES // ШПАРГАЛКИ (C++20 / PYTHON / RUST / JAVA / GO)</span>
           <h1>Шаблоны и фрагменты кода (${DATA.templates.length})</h1>
         </div>
       </div>
+
+      <section class="filters-panel" aria-label="Фильтры шаблонов">
+        <div class="search-row">
+          <label class="search-input-wrap" aria-label="Поиск шаблона">
+            <span class="search-prefix">grep&gt;</span>
+            <input
+              type="search"
+              id="tplSearchInput"
+              class="search-input"
+              placeholder="Поиск шаблона (Дейкстра, DSU, FastScanner, Mint...)"
+              value="${escapeHtml(templateFilterState.search)}"
+              autocomplete="off"
+            >
+          </label>
+          <button type="button" id="resetTplBtn" class="btn">Сбросить</button>
+        </div>
+        <div class="filter-group" id="tplLangGroup">
+          <span class="filter-label">Язык:</span>
+          ${filters.map((f) => `
+            <button type="button" class="chip ${templateFilterState.lang === f.id ? 'active' : ''}" data-lang="${escapeHtml(f.id)}">${escapeHtml(f.label)}</button>
+          `).join('')}
+        </div>
+        <div class="filters-footer">
+          <span class="mono" id="tplCount"></span>
+        </div>
+      </section>
+
       <div class="templates-list" id="templatesList"></div>
     `;
 
-    const listEl = document.getElementById('templatesList');
-    DATA.templates.forEach((tpl) => {
-      const card = document.createElement('article');
-      card.className = 'template-card';
+    const searchInput = document.getElementById('tplSearchInput');
+    const resetBtn = document.getElementById('resetTplBtn');
+    const langGroup = document.getElementById('tplLangGroup');
 
-      const head = document.createElement('div');
-      head.className = 'template-card-head';
+    function updateTemplates() {
+      const listEl = document.getElementById('templatesList');
+      const countEl = document.getElementById('tplCount');
+      const q = templateFilterState.search.trim().toLowerCase();
+      const filtered = DATA.templates.filter((tpl) => {
+        const lg = tpl.lang || 'cpp';
+        if (templateFilterState.lang !== 'all' && lg !== templateFilterState.lang) return false;
+        if (q) {
+          const hay = `${tpl.title} ${tpl.description} ${lg}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
 
-      const h2 = document.createElement('h2');
-      h2.textContent = tpl.title;
+      countEl.textContent = `Показано: ${filtered.length} из ${DATA.templates.length}`;
+      listEl.innerHTML = '';
 
-      const desc = document.createElement('p');
-      desc.textContent = tpl.description;
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty-state"><p>Шаблоны не найдены.</p></div>`;
+        return;
+      }
 
-      head.appendChild(h2);
-      head.appendChild(desc);
-      card.appendChild(head);
-      card.appendChild(createCodeBlock(tpl.code, tpl.lang || 'cpp', `${tpl.id}.cpp`));
+      filtered.forEach((tpl) => {
+        const lg = tpl.lang || 'cpp';
+        const meta = LANG_META[lg] || LANG_META.cpp;
+        const card = document.createElement('article');
+        card.className = 'template-card';
 
-      listEl.appendChild(card);
+        const head = document.createElement('div');
+        head.className = 'template-card-head';
+
+        const h2 = document.createElement('h2');
+        h2.textContent = tpl.title;
+
+        const desc = document.createElement('p');
+        desc.textContent = tpl.description;
+
+        head.appendChild(h2);
+        head.appendChild(desc);
+        card.appendChild(head);
+        card.appendChild(createCodeBlock(tpl.code, lg, `${tpl.id}${meta.ext}`));
+        listEl.appendChild(card);
+      });
+
+      enhance(listEl);
+    }
+
+    searchInput.addEventListener('input', (e) => { templateFilterState.search = e.target.value; updateTemplates(); });
+    resetBtn.addEventListener('click', () => { templateFilterState.search = ''; templateFilterState.lang = 'all'; renderTemplates(); });
+    langGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.chip');
+      if (!btn) return;
+      templateFilterState.lang = btn.dataset.lang;
+      langGroup.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
+      btn.classList.add('active');
+      updateTemplates();
     });
+
+    updateTemplates();
   }
 
   function renderTools(tab) {
@@ -1527,6 +1884,7 @@
     const parts = clean.split('/').filter(Boolean);
 
     delete appEl.dataset.katexDone;
+    document.body.classList.remove('focus-mode');
     closeMobileMenu();
 
     if (parts.length === 0) {
@@ -1539,6 +1897,8 @@
       renderNotes();
     } else if (parts[0] === 'note' && parts[1]) {
       renderNoteDetail(decodeURIComponent(parts[1]));
+    } else if (parts[0] === 'langs' && parts.length === 1) {
+      renderLangs();
     } else if (parts[0] === 'terms' && parts.length === 1) {
       renderTerms();
     } else if (parts[0] === 'archives' && parts.length === 1) {
