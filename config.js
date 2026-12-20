@@ -7,6 +7,6 @@
    ========================================================================== */
 window.ECC_CONFIG = {
   SITE_NAME: 'easycompcode.com',
-  SUPABASE_URL: '',      // например: 'https://abcdefghijkl.supabase.co'
-  SUPABASE_ANON_KEY: ''  // публичный anon / publishable ключ из Project Settings -> API
+  SUPABASE_URL: 'https://zkxtuqcsbsanwlshgdam.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_-BzNFPtOhy4e7GToRwP6bg_bhz3aQku'
 };
