@@ -20,5 +20,5 @@
 После покупки домена `easycompcode.com` у любого регистратора:
 1. Создайте четыре `A`-записи для `@` на IP-адреса GitHub Pages:
    `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
-   и `CNAME`-запись `www` → `echoiman.github.io`.
+   и `CNAME`-запись `www` → `heavyless.github.io`.
 2. В настройках репозитория **Settings → Pages → Custom domain** укажите `easycompcode.com`, нажмите **Save** и включите **Enforce HTTPS**.

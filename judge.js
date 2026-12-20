@@ -96,6 +96,84 @@
     };
   }
 
+  function spawnConfettiBurst(originEl) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999;';
+    document.body.appendChild(canvas);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { canvas.remove(); return; }
+    ctx.scale(dpr, dpr);
+
+    const rect = originEl ? originEl.getBoundingClientRect() : null;
+    const cx = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+    const cy = rect ? Math.max(80, rect.top + rect.height / 2) : window.innerHeight * 0.38;
+    const colors = ['#22c55e', '#4ade80', '#86efac', '#ffffff', '#16a34a', '#bbf7d0'];
+    const particles = [];
+    for (let i = 0; i < 110; i++) {
+      const angle = (Math.PI * 2 * Math.random());
+      const speed = 3 + Math.random() * 11;
+      particles.push({
+        x: cx + (Math.random() - 0.5) * 140,
+        y: cy + (Math.random() - 0.5) * 20,
+        vx: Math.cos(angle) * speed * (0.8 + Math.random() * 0.5),
+        vy: Math.sin(angle) * speed - (4.5 + Math.random() * 4.5),
+        w: 5 + Math.random() * 6,
+        h: 4 + Math.random() * 8,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.32,
+        color: colors[i % colors.length],
+        life: 1
+      });
+    }
+
+    const start = performance.now();
+    const duration = 2100;
+    function frame(now) {
+      const elapsed = now - start;
+      if (elapsed > duration) { canvas.remove(); return; }
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      for (const p of particles) {
+        p.vy += 0.28;
+        p.vx *= 0.985;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vrot;
+        p.life = Math.max(0, 1 - elapsed / duration);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function triggerVerdictFX(ok, targetEl, withConfetti = true) {
+    // Re-trigger CSS animation on verdict panel
+    if (targetEl) {
+      targetEl.classList.remove('is-ac', 'is-wa');
+      void targetEl.offsetWidth;
+      targetEl.classList.add(ok ? 'is-ac' : 'is-wa');
+    }
+    // Edge glow flash
+    const edge = document.createElement('div');
+    edge.className = `verdict-fx-edge ${ok ? 'is-ac' : 'is-wa'}`;
+    document.body.appendChild(edge);
+    setTimeout(() => edge.remove(), 950);
+
+    if (ok && withConfetti) {
+      spawnConfettiBurst(targetEl);
+    }
+  }
+
   function compareTokens(expectedStr, actualStr) {
     const exp = String(expectedStr || '').trim().split(/\s+/).filter(Boolean);
     const act = String(actualStr || '').trim().split(/\s+/).filter(Boolean);
@@ -256,6 +334,7 @@
         <div class="mono"><strong>${cmp.ok ? `[ AC // ПРИМЕР #${idx + 1} СОВПАЛ ]` : `[ WA // ПРИМЕР #${idx + 1} НЕ СОВПАЛ ]`}</strong></div>
         <div class="mono" style="font-size:0.82rem; margin-top:0.35rem;">${escapeHtml(cmp.reason)}</div>
       `;
+      triggerVerdictFX(cmp.ok, verdictBox, cmp.ok);
     });
 
     async function runCustomTest() {
@@ -267,6 +346,7 @@
         if (res.compileError) {
           verdictBox.className = 'judge-verdict is-wa';
           verdictBox.innerHTML = `<div class="mono"><strong>[ CE // ОШИБКА КОМПИЛЯЦИИ ]</strong></div><pre class="judge-log">${escapeHtml(res.compileError)}</pre>`;
+          triggerVerdictFX(false, verdictBox, false);
           return;
         }
         const okExit = res.status === 0 && !res.signal;
@@ -277,6 +357,7 @@
           <pre class="judge-log">${escapeHtml(res.stdout || '(пусто)')}</pre>
           ${res.stderr ? `<div class="mono" style="font-size:0.78rem; margin-top:0.4rem; color:var(--muted);">STDERR:</div><pre class="judge-log">${escapeHtml(res.stderr)}</pre>` : ''}
         `;
+        triggerVerdictFX(okExit, verdictBox, false);
       } catch (err) {
         verdictBox.className = 'judge-verdict is-wa';
         verdictBox.innerHTML = `<div class="mono"><strong>[ СЕТЬ НЕДОСТУПНА ]</strong> Не удалось связаться с онлайн-компилятором (${escapeHtml(err.message)}). Используйте «Офлайн-сверку вывода».</div>`;
@@ -295,6 +376,7 @@
           if (res.compileError) {
             verdictBox.className = 'judge-verdict is-wa';
             verdictBox.innerHTML = `<div class="mono"><strong>[ CE // COMPILATION ERROR ]</strong></div><pre class="judge-log">${escapeHtml(res.compileError)}</pre>`;
+            triggerVerdictFX(false, verdictBox, false);
             return;
           }
           if (res.status !== 0 || res.signal) {
@@ -303,6 +385,7 @@
               <div class="mono"><strong>[ RE // RUNTIME ERROR НА ТЕСТЕ #${i + 1} ]</strong> (exit=${res.status} ${escapeHtml(res.signal)})</div>
               ${res.stderr ? `<pre class="judge-log">${escapeHtml(res.stderr)}</pre>` : ''}
             `;
+            triggerVerdictFX(false, verdictBox, false);
             return;
           }
           const cmp = compareTokens(ex.output, res.stdout);
@@ -316,6 +399,7 @@
                 <div class="example-box"><div class="example-box-head"><span>Ваш вывод</span></div><pre>${escapeHtml(res.stdout || '(пусто)')}</pre></div>
               </div>
             `;
+            triggerVerdictFX(false, verdictBox, false);
             return;
           }
         }
@@ -325,6 +409,7 @@
           <div class="mono" style="font-size:1rem;"><strong>[ AC // ACCEPTED — ВСЕ ПРИМЕРЫ ПРОЙДЕНЫ (${problem.examples.length}/${problem.examples.length}) ]</strong></div>
           <div style="font-size:0.88rem; margin-top:0.35rem;">Задача автоматически отмечена решённой в вашем профиле!</div>
         `;
+        triggerVerdictFX(true, verdictBox, true);
         if (onAccepted) onAccepted();
       } catch (err) {
         verdictBox.className = 'judge-verdict is-wa';
