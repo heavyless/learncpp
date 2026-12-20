@@ -32,9 +32,13 @@
         <span class="brand-text">CP//TERMINAL</span><span class="cursor" aria-hidden="true">_</span>
       </a>
 
-      <button type="button" class="burger-btn" id="burgerBtn" aria-expanded="false" aria-controls="mainNav" aria-label="Открыть меню">
-        <span>[ MENU ]</span>
-      </button>
+      <div class="header-actions">
+        <a href="#/tools" id="headerTimerBadge" class="header-timer mono" hidden title="Активный таймер контеста">02:00:00</a>
+        <button type="button" class="cmd-trigger-btn" id="cmdTriggerBtn" title="Глобальный поиск (Ctrl+K)">[ Ctrl+K ]</button>
+        <button type="button" class="burger-btn" id="burgerBtn" aria-expanded="false" aria-controls="mainNav" aria-label="Открыть меню">
+          <span>[ MENU ]</span>
+        </button>
+      </div>
 
       <nav class="main-nav" id="mainNav" aria-label="Основная навигация">
         <a href="#/" data-route="home" class="nav-link">~/home</a>
@@ -43,6 +47,7 @@
         <a href="#/terms" data-route="terms" class="nav-link">~/terms</a>
         <a href="#/archives" data-route="archives" class="nav-link">~/archives</a>
         <a href="#/templates" data-route="templates" class="nav-link">~/templates</a>
+        <a href="#/tools" data-route="tools" class="nav-link">~/tools</a>
       </nav>
     </div>
   </header>
@@ -66,8 +71,28 @@
     </div>
   </footer>
 
+  <!-- Command Palette Modal (Ctrl+K) -->
+  <div id="cmdPalette" class="cmd-overlay" hidden role="dialog" aria-modal="true" aria-label="Глобальный поиск">
+    <div class="cmd-box">
+      <div class="cmd-head">
+        <span class="mono">$ find ~/</span>
+        <input type="search" id="cmdInput" class="cmd-input" placeholder="Поиск по задачам, конспектам, терминам, архивам, шаблонам..." autocomplete="off">
+        <button type="button" id="cmdCloseBtn" class="btn btn-sm">ESC</button>
+      </div>
+      <div id="cmdResults" class="cmd-results"></div>
+      <div class="cmd-foot mono">
+        <span>↑/↓ выбор</span>
+        <span>Enter перейти</span>
+        <span>Esc закрыть</span>
+      </div>
+    </div>
+  </div>
+
   <script src="data.js"></script>
   <script src="data-extra.js"></script>
+  <script src="data-problems-mega.js"></script>
+  <script src="data-mega.js"></script>
+  <script src="tools.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
